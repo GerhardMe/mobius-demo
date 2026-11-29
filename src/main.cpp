@@ -18,7 +18,7 @@ using namespace mobius;
 // it (View), on the page's canvas, a frame each time the browser paints.
 // Drag turns the camera (left or middle button), right drag moves it, the
 // wheel zooms; the page (web/ui.js) has the rest: scenes (demo_load), the
-// physics on the GPU or the CPU (demo_physics), pause, the mesh, the camera
+// physics on the GPU or the CPU (demo_physics), pause and the mesh
 // (demo_toggle), and their keys.
 //
 // Setting up waits for the browser (the adapter, the device, the
@@ -367,8 +367,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE int demo_load(const char *name)
 }
 
 // ---------------------------------------------------------------------------
-// demo_toggle — the page's switches: 0 pause, 1 the mesh's edges, 2 the
-// camera back where it started. Returns the switch's state now.
+// demo_toggle — the page's switches: 0 pause, 1 the mesh's edges. Returns
+// the switch's state now.
 // ---------------------------------------------------------------------------
 extern "C" EMSCRIPTEN_KEEPALIVE int demo_toggle(int what)
 {
@@ -376,7 +376,6 @@ extern "C" EMSCRIPTEN_KEEPALIVE int demo_toggle(int what)
         return demo.paused = !demo.paused;
     if (what == 1)
         return demo.view.debug = !demo.view.debug;
-    demo.view.reset();
     return 0;
 }
 

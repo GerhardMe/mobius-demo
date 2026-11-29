@@ -306,7 +306,11 @@ void View::setSurface(const Surface &surface)
     radius = 1e-3f;
     for (const glm::vec3 &p : positions)
         radius = std::max(radius, glm::length(p - centre));
-    reset();
+    // The camera framed the first time only: a restart, or another scene,
+    // keeps it where the user put it.
+    if (!framed)
+        reset();
+    framed = true;
 }
 
 // The surface's corners to the GPU (WebGPU's buffer; WebGL2's: view_gl.cpp).

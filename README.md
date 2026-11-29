@@ -1,5 +1,7 @@
 # Mobius demo
 
+**Live: [mobius.gerhard.page](https://mobius.gerhard.page)**
+
 Particle physics on curved surfaces, in the browser: [Mobius](https://github.com/GerhardMe/mobius)
 built for the web, its bodies sliding over humps and through wormhole throats,
 drawn as [Saddle](https://github.com/GerhardMe/saddle) drew them.
@@ -19,21 +21,33 @@ nix develop
 make serve          # http://localhost:8000/ (reloads itself on each build)
 ```
 
-`?scene=hump|break|drift|wormhole` picks a scene, `?physics=cpu` starts on
-the CPU. Drag turns the camera, right drag moves it, the wheel zooms; G the
-mesh, R the camera back, Space pause, P GPU or CPU.
+The Scene window (the status bar's Scene) picks a scene, restarts, pauses;
+the status bar switches the physics; ? says what it is. Drag turns the
+camera, right drag moves it, the wheel zooms; G the mesh, R the camera back,
+Space pause, P GPU or CPU. `?scene=NAME` and `?physics=cpu` start there.
 
 To try WebGPU on Linux: `chromium --enable-unsafe-webgpu --enable-features=Vulkan --use-angle=vulkan`.
 
 The page must be served cross-origin isolated (the threads share memory):
 `tools/serve.mjs` sends the two headers.
 
+## Deploying
+
+The live site is on the VPS that runs gerhard.page (its `server` repo:
+Caddy in front, autodeploy every 10 minutes): `scripts/server/redeploy.sh`
+pulls, builds with Nix (`nix build .#serve`: the site and its server, no
+dev tools) and restarts `mobiusDemo.service` (127.0.0.1:4323). A push to
+master is live within ten minutes. Keep `flake.lock`'s Mobius at the
+submodule's commit (`git -C mobius pull origin master && nix flake update mobius`).
+
 ## Checks
 
 `tools/shot.sh OUT.png [scene] [seconds] [turn] [tilt] [debug] [WxH] [close]`
 takes a picture in headless Chromium on the real GPU (`NOWEBGPU=1`: the
 WebGL2 fallback, `PHYSICS=cpu`: the CPU's physics), to set beside Saddle's
-`--view-save`. `?flip=SECONDS` switches the physics there and back.
+`--view-save`. `node tools/page-shot.mjs URL OUT.png [SECONDS] [WxH]` takes
+the whole page (UI and canvas) through DevTools. `?flip=SECONDS` switches
+the physics there and back.
 
 ## Layout
 
@@ -43,7 +57,8 @@ WebGL2 fallback, `PHYSICS=cpu`: the CPU's physics), to set beside Saddle's
 | `src/main.cpp` | the program: WebGPU or WebGL2, the scene, the frame loop, the mouse |
 | `src/view.cpp`, `src/view_gl.cpp` | the map drawn as Saddle draws it, on WebGPU and WebGL2 |
 | `src/look.hpp` | Saddle's numbers for the look |
-| `web/` | the page and its icons |
+| `web/` | the page (`index.html`, `style.css`, `ui.js`) and its icons |
+| `scripts/server/` | the VPS's hook and unit |
 | `tools/` | the server and the picture script |
 
 MIT (`LICENSE`).

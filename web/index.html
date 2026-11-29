@@ -34,7 +34,7 @@
         <p>Each body is a lattice of particles held together by joins: distances between neighbours, angles between joins. Every frame the world moves in small substeps, and each substep nudges the particles until the joins hold again (position based dynamics). Bodies collide, bounce off walls, and break when a join is stretched or bent too far; a break costs energy, and the body falls into pieces.</p>
         <p>Straight lines on a curved surface are geodesics, so a particle moving across a triangle's edge is carried into the next triangle's flat chart, turned and shifted as the surface bends. Two particles in different triangles find the way between them by unfolding the triangles in between flat.</p>
         <p>All of it runs here, on your machine: on the GPU through WebGPU, every substep in compute shaders and the bodies drawn straight from the GPU's memory; or on the CPU, compiled to WebAssembly and spread over your cores. The switch in the status bar moves a running world between the two. Without WebGPU (Firefox and Chromium on Linux, for now) it runs on the CPU and draws with WebGL2.</p>
-        <p>Drag to turn the camera, right drag to move it, scroll to zoom. G shows the mesh, Space pauses, R puts the camera back, P switches the physics.</p>
+        <p>Drag to turn the camera, right drag to move it, scroll to zoom. G shows the mesh, Space pauses, P switches the physics.</p>
         <p>The library is <a href="https://github.com/GerhardMe/mobius">Mobius</a> (C++, MIT), this page is <a href="https://github.com/GerhardMe/mobius-demo">mobius-demo</a>; both came out of the game Displaced.</p>
         <p class="me">- written &amp; built by Gerhard -</p>
       </div>
@@ -51,7 +51,6 @@
       </div>
       <div class="row">
         <label>mesh <input type="checkbox" id="mesh" title="G"></label>
-        <button id="camera" class="btn" title="R">camera back</button>
       </div>
     </div>
   </div>
