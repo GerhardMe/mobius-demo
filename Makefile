@@ -15,10 +15,13 @@ PORT := --use-port=$(EMDAWNWEBGPU)/emdawnwebgpu.port.py
 FLAGS := -std=c++17 -O2 -pthread -DMOBIUS_NO_GL -DMOBIUS_WEBGPU $(PORT) -Wall -Wextra
 INCLUDES := -I$(MOBIUS)/src -I$(GC_WASM)/include -I$(PUGIXML_WASM)/include -I$(EIGEN_INCLUDE) -I$(GLM_INCLUDE)
 LINK := -pthread -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=4MB \
-	-sJSPI -sJSPI_EXPORTS=demo_physics -sEXPORTED_FUNCTIONS=_main,_demo_physics -sENVIRONMENT=web,worker -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 $(PORT) -L$(GC_WASM)/lib -L$(PUGIXML_WASM)/lib -lgeometry-central -lpugixml
+	-sJSPI -sJSPI_EXPORTS=demo_physics,demo_load -sEXPORTED_FUNCTIONS=_main,_demo_physics,_demo_load,_demo_toggle -sEXPORTED_RUNTIME_METHODS=ccall,FS -sENVIRONMENT=web,worker -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 $(PORT) -L$(GC_WASM)/lib -L$(PUGIXML_WASM)/lib -lgeometry-central -lpugixml
 SRCS := $(wildcard src/*.cpp)
 OBJS := $(SRCS:src/%.cpp=build/obj/%.o)
 LIB := $(MOBIUS)/libmobius-wasm.a
+# The scenes' laid shapes, where a native run of Mobius left them (laying the
+# wormhole's takes ~23 s natively, far longer here: packed in, it is read).
+CACHE := $(if $(wildcard $(MOBIUS)/.cache/*.laid),--preload-file $(MOBIUS)/.cache@/.cache)
 
 .PHONY: all serve clean mobius
 
@@ -37,7 +40,7 @@ build/obj/%.o: src/%.cpp $(wildcard src/*.hpp) $(LIB)
 
 $(SITE)/demo.js: $(OBJS) $(LIB)
 	@mkdir -p $(SITE)
-	$(EMXX) $(OBJS) $(LIB) -o $@ $(LINK) --preload-file $(MOBIUS)/assets@/assets
+	$(EMXX) $(OBJS) $(LIB) -o $@ $(LINK) --preload-file $(MOBIUS)/assets@/assets $(CACHE)
 	date +%s%N > $(SITE)/version.txt
 
 $(SITE)/%: web/%

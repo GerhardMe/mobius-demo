@@ -10,7 +10,7 @@ const [dir, port = '8000', resultFile] = process.argv.slice(2);
 const root = path.resolve(dir);
 const types = {
   '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.data': 'application/octet-stream',
-  '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml', '.css': 'text/css',
 };
 const server = http.createServer((request, response) => {
   const headers = {
