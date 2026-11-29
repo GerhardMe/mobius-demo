@@ -1,0 +1,130 @@
+/* The page, in mandel.page's manner: black, a thin status bar, floating
+   translucent windows with a hairline border in the accent (the bodies'
+   gold), small type; the about page in a book face. */
+:root {
+    --accent: #ffd65a;
+    --text: #eee;
+    --dim: #9aa0ad;
+    --bar: #0c0c0c;
+    --bar-line: #3a3a3a;
+    --translucent: rgba(0, 0, 0, 0.75);
+    --margin: 16px;
+    --padding: 11px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000; color: var(--text); }
+body { font: 12px/1.4 "Open Sans", "Segoe UI", system-ui, sans-serif; }
+a { color: inherit; text-decoration: none; }
+button, input { all: unset; }
+input[type="checkbox"] { appearance: auto; accent-color: var(--accent); cursor: pointer; }
+ul { list-style: none; }
+
+#app { height: 100vh; display: flex; flex-direction: column; }
+
+/* ---------- status bar ---------- */
+
+#statusBar {
+    height: 2.4em;
+    padding: 4px 8px;
+    background: var(--bar);
+    border-bottom: 1px solid var(--bar-line);
+    font-size: 11px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1em;
+    white-space: nowrap;
+}
+#status { overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+.right { display: flex; gap: 0.6em; }
+.toggle { cursor: pointer; user-select: none; }
+.toggle:hover { text-decoration: underline; }
+.toggle.on { color: var(--accent); }
+.toggle.off { color: var(--dim); cursor: default; text-decoration: none; }
+.bar { color: var(--bar-line); }
+
+/* ---------- canvas ---------- */
+
+#canvasWrapper { position: relative; flex: 1; overflow: hidden; }
+#canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#canvas:active { cursor: grabbing; }
+
+/* ---------- windows ---------- */
+
+.appWindow {
+    position: fixed;
+    top: calc(2.4em + var(--margin));
+    left: var(--margin);
+    min-width: 220px;
+    padding: var(--padding);
+    background: var(--translucent);
+    border: 1px solid var(--accent);
+    border-radius: 2px;
+    user-select: none;
+    z-index: 10;
+}
+.appWindow.hidden { display: none; }
+.appHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: -1em;
+    padding: 1em;
+    height: 3.6em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    cursor: grab;
+}
+.appHeader:active { cursor: grabbing; }
+.appClose { cursor: pointer; width: 2.5em; text-align: center; margin-right: -0.8em; }
+.appBody { margin-top: 0.8em; }
+.row { display: flex; justify-content: flex-end; align-items: center; gap: 1em; margin-top: 0.6em; }
+label { display: flex; align-items: center; gap: 0.6em; cursor: pointer; }
+
+#scenes li {
+    padding: 0.25em 0.5em;
+    margin: 0 -0.5em;
+    border-radius: 2px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    gap: 1.5em;
+}
+#scenes li:hover { background: rgba(255, 214, 90, 0.1); }
+#scenes li.on { color: var(--accent); }
+#scenes li .about { color: var(--dim); }
+
+.btn { border: 1px solid; border-radius: 3px; padding: 2px 6px; cursor: pointer; }
+.btn:hover { color: var(--accent); }
+.btn:active { border-width: 2px; padding: 1px 5px; }
+.btn.on { color: var(--accent); }
+
+/* ---------- about page ---------- */
+
+#info {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.85);
+    overflow-y: auto;
+    z-index: 20;
+    font: 17px/1.7 "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+}
+#info.hidden { display: none; }
+#info .close { position: sticky; top: 0; text-align: right; font: bold 2em sans-serif; padding: 0.2em 0.6em; cursor: pointer; user-select: none; }
+#info .feed { max-width: 760px; margin: auto; padding: 3em 1.2em 10em; }
+#info h1 { font-weight: normal; margin-bottom: 0.8em; color: var(--accent); }
+#info p { margin-bottom: 1em; }
+#info a { color: var(--accent); }
+#info a:hover { text-decoration: underline; }
+#info .me { text-align: center; padding-top: 3em; color: var(--dim); }
+
+/* ---------- small screens ---------- */
+
+@media (max-width: 768px) {
+    #status { display: none; }
+    #statusBar { justify-content: flex-end; }
+    .appWindow { left: 8px; right: 8px; }
+}

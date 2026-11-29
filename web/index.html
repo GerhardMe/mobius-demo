@@ -3,87 +3,61 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mobius demo</title>
+<title>Mobius</title>
+<meta name="description" content="Particle physics on curved surfaces, in your browser: bodies slide over humps and through wormholes, on the GPU (WebGPU) or the CPU.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<!--
-  The demo's page: the canvas the physics is drawn on, and a line or two
-  of what it says. Served from localhost it reloads itself when a new
-  build lands (build/site/version.txt changes).
--->
-<style>
-  :root { --background: #14141e; --text: #d8dce6; --dim: #8a90a0; }
-  html, body { margin: 0; height: 100%; background: var(--background); color: var(--text); overflow: hidden; }
-  #canvas { display: block; width: 100vw; height: 100vh; }
-  #hud { position: fixed; left: 16px; top: 12px; font: 13px/1.5 system-ui, sans-serif; pointer-events: none; }
-  #hud b { font-weight: 600; letter-spacing: 0.02em; }
-  #hud .dim { color: var(--dim); }
-  #physics { position: fixed; right: 16px; top: 12px; font: 13px system-ui, sans-serif; color: var(--text);
-             background: #262838; border: 1px solid #3a3d52; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
-  #physics:hover:enabled { background: #30334a; }
-  #physics:disabled { color: var(--dim); cursor: default; }
-  #help { position: fixed; left: 16px; bottom: 12px; font: 12px/1.5 system-ui, sans-serif; color: var(--dim); pointer-events: none; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="canvas" oncontextmenu="event.preventDefault()"></canvas>
-<div id="hud"><b>Mobius</b> <span class="dim">particle physics on curved surfaces</span><div id="said" class="dim"></div><div id="status" class="dim"></div></div>
-<button id="physics" title="P">Physics: GPU</button>
-<div id="help">P: physics GPU/CPU &middot; drag: turn &middot; right drag: move &middot; wheel: zoom &middot; G: mesh &middot; R: reset camera &middot; Space: pause &middot; ?scene=hump|break|drift|wormhole</div>
-<script>
-  const said = document.getElementById('said');
-  window.mobiusSay = text => { said.textContent = text; };
-  window.mobiusStatus = text => { document.getElementById('status').textContent = text; console.log(text); };
+<!--
+  The demo's page, in mandel.page's manner: a status bar on top (what runs,
+  and the windows' toggles), the canvas under it, floating windows (drag
+  them by their header, ─ to close), and the about page (?). ui.js drives
+  it; demo.js is Mobius and the view.
+-->
+<div id="app">
+  <div id="statusBar">
+    <div id="status">loading…</div>
+    <div class="right">
+      <span id="sceneToggle" class="toggle">Scene</span><span class="bar">|</span><span id="physicsToggle" class="toggle" title="P">Physics: GPU</span><span class="bar">|</span><a class="toggle" href="https://gerhard.page">Built by Gerhard</a><span class="bar">|</span><span id="infoToggle" class="toggle">?</span>
+    </div>
+  </div>
 
-  var Module = { canvas: document.getElementById('canvas'), print: t => console.log(t), printErr: t => console.warn(t) };
-  // The physics on the GPU or the CPU (the button, or P): the demo's
-  // demo_physics, which may wait (going to the CPU fetches the GPU's world).
-  const physicsButton = document.getElementById('physics');
-  let onGpu = new URLSearchParams(location.search).get('physics') !== 'cpu';
-  const showPhysics = () => {
-    if (window.mobiusNoGpu) onGpu = false;
-    physicsButton.textContent = 'Physics: ' + (onGpu ? 'GPU' : 'CPU') + (window.mobiusNoGpu ? ' (no WebGPU here)' : '');
-    physicsButton.disabled = !!window.mobiusNoGpu;
-  };
-  async function togglePhysics() {
-    if (!window.mobiusReady || window.mobiusNoGpu) return;
-    try {
-      onGpu = (await Module._demo_physics(onGpu ? 0 : 1)) === 1;
-    } catch (e) {
-      console.warn('switching the physics: ' + e);
-    }
-    showPhysics();
-  }
-  window.mobiusShowPhysics = showPhysics;
-  physicsButton.addEventListener('click', e => { e.currentTarget.blur(); togglePhysics(); });
-  window.addEventListener('keydown', e => { if (e.code === 'KeyP') togglePhysics(); });
-  showPhysics();
-  // ?flip=SECONDS: the physics switched after that long, and back after as
-  // long again (a check of the switch both ways).
-  const flip = Number(new URLSearchParams(location.search).get('flip'));
-  if (flip > 0) {
-    const later = seconds => new Promise(r => setTimeout(r, seconds * 1000));
-    (async () => {
-      while (!window.mobiusReady) await later(0.2);
-      for (let k = 0; k < 2; k++) {
-        await later(flip);
-        await togglePhysics();
-        console.log('switched: ' + (onGpu ? 'GPU' : 'CPU'));
-      }
-    })();
-  }
-  // Live reload, on localhost only: the page reloads when a new build lands.
-  if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
-    let built = null;
-    setInterval(async () => {
-      try {
-        const now = (await (await fetch('version.txt', { cache: 'no-store' })).text()).trim();
-        if (built !== null && now !== built) location.reload();
-        built = now;
-      } catch (e) {}
-    }, 1000);
-  }
-</script>
+  <div id="canvasWrapper">
+    <canvas id="canvas" oncontextmenu="event.preventDefault()"></canvas>
+    <div id="info" class="hidden">
+      <div id="infoClose" class="close">x</div>
+      <div class="feed">
+        <h1>Mobius</h1>
+        <p>A flat 2D world is easy to imagine: things slide about on a plane. Mobius bends the plane. The world is a curved surface, a mesh of triangles, and bodies live <em>in</em> it: they slide over a hump, fall down a wormhole's throat and come out on the sheet beneath, go round a cube's edges, round a sphere.</p>
+        <p>Each body is a lattice of particles held together by joins: distances between neighbours, angles between joins. Every frame the world moves in small substeps, and each substep nudges the particles until the joins hold again (position based dynamics). Bodies collide, bounce off walls, and break when a join is stretched or bent too far; a break costs energy, and the body falls into pieces.</p>
+        <p>Straight lines on a curved surface are geodesics, so a particle moving across a triangle's edge is carried into the next triangle's flat chart, turned and shifted as the surface bends. Two particles in different triangles find the way between them by unfolding the triangles in between flat.</p>
+        <p>All of it runs here, on your machine: on the GPU through WebGPU, every substep in compute shaders and the bodies drawn straight from the GPU's memory; or on the CPU, compiled to WebAssembly and spread over your cores. The switch in the status bar moves a running world between the two. Without WebGPU (Firefox and Chromium on Linux, for now) it runs on the CPU and draws with WebGL2.</p>
+        <p>Drag to turn the camera, right drag to move it, scroll to zoom. G shows the mesh, Space pauses, R puts the camera back, P switches the physics.</p>
+        <p>The library is <a href="https://github.com/GerhardMe/mobius">Mobius</a> (C++, MIT), this page is <a href="https://github.com/GerhardMe/mobius-demo">mobius-demo</a>; both came out of the game Displaced.</p>
+        <p class="me">- written &amp; built by Gerhard -</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="sceneWindow" class="appWindow">
+    <div class="appHeader"><span class="appTitle">Scene</span><button class="appClose" type="button">─</button></div>
+    <div class="appBody">
+      <ul id="scenes"></ul>
+      <div class="row">
+        <button id="restart" class="btn">restart</button>
+        <button id="pause" class="btn" title="Space">pause</button>
+      </div>
+      <div class="row">
+        <label>mesh <input type="checkbox" id="mesh" title="G"></label>
+        <button id="camera" class="btn" title="R">camera back</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="ui.js"></script>
 <script src="demo.js"></script>
 </body>
 </html>

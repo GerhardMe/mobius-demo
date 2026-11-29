@@ -1,0 +1,39 @@
+# /etc/systemd/system/mobiusDemo.service — the source of truth for the unit.
+# Install (root, one time and after every change to this file):
+#   cp /home/server/mobiusDemo/scripts/server/mobiusDemo.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now mobiusDemo
+#
+# The Mobius demo: a static site (built by Nix into result/, see
+# redeploy.sh) served on 127.0.0.1:4323 with the headers that make the page
+# cross-origin isolated; Caddy terminates HTTPS for mobius.gerhard.page in
+# front of it. It only reads: the filesystem is read-only to it and /home
+# is hidden but for the repo.
+[Unit]
+Description=Mobius demo
+After=network.target
+
+[Service]
+User=server
+Group=server
+ExecStart=/home/server/mobiusDemo/result/bin/mobius-demo-serve 4323
+Restart=on-failure
+RestartSec=2
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindReadOnlyPaths=/home/server/mobiusDemo
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

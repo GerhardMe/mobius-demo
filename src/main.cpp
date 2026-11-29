@@ -13,13 +13,13 @@
 using namespace mobius;
 
 // ---------------------------------------------------------------------------
-// The demo: a scene (?scene=NAME, from Mobius's assets; break by default)
+// The demo: a scene (?scene=NAME at first, from Mobius's assets; break by default)
 // stepped on the GPU through the browser's WebGPU and drawn as Saddle draws
 // it (View), on the page's canvas, a frame each time the browser paints.
 // Drag turns the camera (left or middle button), right drag moves it, the
-// wheel zooms; G the mesh's edges, R the camera back, Space pause; P (or
-// the page's button) the physics on the GPU or the CPU (?physics=cpu to
-// start there).
+// wheel zooms; the page (web/ui.js) has the rest: scenes (demo_load), the
+// physics on the GPU or the CPU (demo_physics), pause, the mesh, the camera
+// (demo_toggle), and their keys.
 //
 // Setting up waits for the browser (the adapter, the device, the
 // pipelines: JSPI hands it its turn meanwhile); a frame never waits (the
@@ -35,18 +35,21 @@ struct Demo
     WGPUSurface surface = nullptr;
     WGPUTextureFormat format = WGPUTextureFormat_BGRA8Unorm;
     int width = 0, height = 0;
-    Scene scene;
+    // The scene (made anew for each loaded), its world and its physics on
+    // the GPU (on its surface: made anew with it).
+    std::string name;
+    std::unique_ptr<Scene> scene;
     std::unique_ptr<ThreadPool> pool;
     std::unique_ptr<ParticleWorld> world;
-    GpuPhysics gpu;
+    std::unique_ptr<GpuPhysics> gpu;
     Scene::Made made;
     View view;
     bool paused = false;
     // No WebGPU here: drawn on WebGL2, the physics on the CPU.
     bool onGl = false;
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE gl = 0;
-    // Switching the physics between the GPU and the CPU (frames neither
-    // step nor draw meanwhile: the GPU's world is being fetched).
+    // Switching the physics between the GPU and the CPU, or loading a scene
+    // (frames neither step nor draw meanwhile).
     bool switching = false;
     // Dragging: the button held and where the mouse was.
     int button = -1;
@@ -199,12 +202,13 @@ void fitCanvas()
     wgpuSurfaceConfigure(demo.surface, &config);
 }
 
-// A frame: a step (unless paused), then the picture.
+// A frame: a step (unless paused), then the picture; once a second what
+// it took told to the page (its status bar).
 bool frame(double now, void *)
 {
     if (demo.shotTaken)
         return false;
-    if (demo.switching)
+    if (demo.switching || !demo.world)
         return true;
     fitCanvas();
     const double started = emscripten_get_now();
@@ -216,13 +220,13 @@ bool frame(double now, void *)
     demo.stepMs += emscripten_get_now() - started;
     WGPUSurfaceTexture texture = WGPU_SURFACE_TEXTURE_INIT;
     if (demo.onGl)
-        demo.view.drawGl(demo.width, demo.height, *demo.world, *demo.scene.space, demo.made);
+        demo.view.drawGl(demo.width, demo.height, *demo.world, *demo.scene->space, demo.made);
     else
         wgpuSurfaceGetCurrentTexture(demo.surface, &texture);
     if (texture.texture)
     {
         WGPUTextureView target = wgpuTextureCreateView(texture.texture, nullptr);
-        demo.view.draw(target, demo.width, demo.height, demo.gpu, *demo.world, *demo.scene.space, demo.made);
+        demo.view.draw(target, demo.width, demo.height, *demo.gpu, *demo.world, *demo.scene->space, demo.made);
         wgpuTextureViewRelease(target);
         wgpuTextureRelease(texture.texture);
     }
@@ -235,23 +239,61 @@ bool frame(double now, void *)
     demo.frames++;
     if (now - demo.since > 1000.0)
     {
-        char line[160];
-        if (demo.world->gpu)
-            snprintf(line, sizeof line, "physics on the GPU: %.0f frames a second, the CPU's part of a step %.2f ms; the GPU's %.2f ms%s",
-                     demo.frames * 1000.0 / (now - demo.since), demo.stepMs / std::max(1, demo.frames),
-                     demo.gpu.timed ? demo.gpu.gpuMs / demo.gpu.timed : 0.0, demo.paused ? " (paused)" : "");
-        else
-            snprintf(line, sizeof line, "physics on the CPU%s: %.0f frames a second, a step %.2f ms%s",
-                     demo.onGl ? " (no WebGPU here: drawn with WebGL2)" : "",
-                     demo.frames * 1000.0 / (now - demo.since), demo.stepMs / std::max(1, demo.frames),
-                     demo.paused ? " (paused)" : "");
-        EM_ASM({ if (window.mobiusStatus) window.mobiusStatus(UTF8ToString($0)); }, line);
+        const double fps = demo.frames * 1000.0 / (now - demo.since), stepMs = demo.stepMs / std::max(1, demo.frames);
+        const double gpuMs = demo.gpu && demo.gpu->timed ? demo.gpu->gpuMs / demo.gpu->timed : -1.0;
+        EM_ASM({ if (window.mobiusStatus) window.mobiusStatus($0, $1, $2, $3, $4); }, demo.world->gpu ? 1 : 0, fps,
+               stepMs, gpuMs, demo.paused ? 1 : 0);
         demo.frames = 0;
         demo.stepMs = 0.0;
         demo.since = now;
-        demo.gpu.gpuMs = 0.0;
-        demo.gpu.timed = 0;
+        if (demo.gpu)
+        {
+            demo.gpu->gpuMs = 0.0;
+            demo.gpu->timed = 0;
+        }
     }
+    return true;
+}
+
+// A scene loaded (assets/scenes/NAME.json): its world, its physics on the
+// GPU (where there is one; on it if onGpu), the view on its surface; the
+// page told what it holds. Waits for the GPU (the physics' pipelines): from
+// main or a JSPI export only.
+bool loadScene(const std::string &name, bool onGpu)
+{
+    auto scene = std::make_unique<Scene>();
+    const std::string path = "assets/scenes/" + name + ".json";
+    if (!scene->load(path, "assets/surfaces"))
+    {
+        say("Could not load " + path);
+        return false;
+    }
+    demo.world.reset();
+    demo.gpu.reset();
+    demo.scene = std::move(scene);
+    demo.name = name;
+    demo.world = std::make_unique<ParticleWorld>(*demo.scene->space);
+    demo.world->pool = demo.pool.get();
+    if (!demo.onGl)
+    {
+        demo.gpu = std::make_unique<GpuPhysics>();
+        auto device = std::make_unique<WebGpuDevice>(demo.instance, demo.device);
+        if (!device->init() || !demo.gpu->start(std::move(device), *demo.scene->space))
+        {
+            say("The physics could not start on this GPU");
+            return false;
+        }
+        demo.gpu->waitForBreaks = false;
+        if (onGpu)
+            demo.world->gpu = demo.gpu.get();
+    }
+    demo.made = demo.scene->populate(*demo.world);
+    demo.view.setSurface(demo.scene->surface);
+    demo.frames = 0;
+    demo.stepMs = 0.0;
+    EM_ASM({ if (window.mobiusScene) window.mobiusScene(UTF8ToString($0), $1, $2, UTF8ToString($3)); }, name.c_str(),
+           static_cast<int>(demo.made.bodies.size()), static_cast<int>(demo.world->particles().size()),
+           demo.scene->surfaceFile.c_str());
     return true;
 }
 
@@ -266,7 +308,7 @@ bool mouseDown(int, const EmscriptenMouseEvent *e, void *)
 bool mouseUp(int, const EmscriptenMouseEvent *, void *)
 {
     demo.button = -1;
-    return true;
+    return false;
 }
 
 bool mouseMove(int, const EmscriptenMouseEvent *e, void *)
@@ -290,19 +332,6 @@ bool wheel(int, const EmscriptenWheelEvent *e, void *)
     demo.view.zoomBy(e->deltaY < 0 ? 1.0f : -1.0f);
     return true;
 }
-
-bool key(int, const EmscriptenKeyboardEvent *e, void *)
-{
-    if (!std::strcmp(e->code, "KeyG"))
-        demo.view.debug = !demo.view.debug;
-    else if (!std::strcmp(e->code, "KeyR"))
-        demo.view.reset();
-    else if (!std::strcmp(e->code, "Space"))
-        demo.paused = !demo.paused;
-    else
-        return false;
-    return true;
-}
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -315,11 +344,40 @@ extern "C" EMSCRIPTEN_KEEPALIVE int demo_physics(int onGpu)
     if (!demo.world || demo.switching || demo.onGl)
         return demo.world && demo.world->gpu ? 1 : 0;
     demo.switching = true;
-    demo.world->setGpu(onGpu ? &demo.gpu : nullptr);
+    demo.world->setGpu(onGpu ? demo.gpu.get() : nullptr);
     demo.switching = false;
     demo.frames = 0;
     demo.stepMs = 0.0;
     return demo.world->gpu ? 1 : 0;
+}
+
+// ---------------------------------------------------------------------------
+// demo_load — a scene loaded by name (a JSPI export: it waits for the GPU),
+// the physics where it was. 1 if it loaded.
+// ---------------------------------------------------------------------------
+extern "C" EMSCRIPTEN_KEEPALIVE int demo_load(const char *name)
+{
+    if (demo.switching)
+        return 0;
+    demo.switching = true;
+    const bool onGpu = demo.world && demo.world->gpu;
+    const bool ok = loadScene(name, onGpu);
+    demo.switching = false;
+    return ok ? 1 : 0;
+}
+
+// ---------------------------------------------------------------------------
+// demo_toggle — the page's switches: 0 pause, 1 the mesh's edges, 2 the
+// camera back where it started. Returns the switch's state now.
+// ---------------------------------------------------------------------------
+extern "C" EMSCRIPTEN_KEEPALIVE int demo_toggle(int what)
+{
+    if (what == 0)
+        return demo.paused = !demo.paused;
+    if (what == 1)
+        return demo.view.debug = !demo.view.debug;
+    demo.view.reset();
+    return 0;
 }
 
 int main()
@@ -330,7 +388,6 @@ int main()
     };
     const std::string name = param("scene", "break");
     demo.shotAt = std::atof(param("shot", "-1").c_str());
-    const std::string scenePath = "assets/scenes/" + name + ".json";
     // WebGPU where the browser has it (an adapter), else WebGL2 and the CPU.
     const bool hasWebGpu = EM_ASM_INT({ return navigator.gpu ? 1 : 0; });
     if (!hasWebGpu || !openGpu())
@@ -344,33 +401,14 @@ int main()
         EM_ASM({ window.mobiusNoGpu = true; });
         say("No WebGPU here: the physics on the CPU, drawn with WebGL2");
     }
-    if (!demo.scene.load(scenePath, "assets/surfaces"))
-    {
-        say("Could not load " + scenePath);
-        return 1;
-    }
     demo.pool = std::make_unique<ThreadPool>();
-    demo.world = std::make_unique<ParticleWorld>(*demo.scene.space);
-    demo.world->pool = demo.pool.get();
-    if (!demo.onGl)
-    {
-        auto device = std::make_unique<WebGpuDevice>(demo.instance, demo.device);
-        if (!device->init() || !demo.gpu.start(std::move(device), *demo.scene.space))
-        {
-            say("The physics could not start on this GPU");
-            return 1;
-        }
-        demo.gpu.waitForBreaks = false;
-        if (param("physics", "gpu") != "cpu")
-            demo.world->gpu = &demo.gpu;
-    }
-    demo.made = demo.scene.populate(*demo.world);
     if (demo.onGl ? !demo.view.initGl() : !demo.view.init(demo.device, demo.format))
     {
         say("The view could not start here");
         return 1;
     }
-    demo.view.setSurface(demo.scene.surface);
+    if (!loadScene(name, param("physics", "gpu") != "cpu"))
+        return 1;
     if (demo.shotAt >= 0.0)
     {
         demo.view.setAngles(static_cast<float>(std::atof(param("turn", "0").c_str())),
@@ -382,19 +420,15 @@ int main()
         {
             glm::vec3 middle(0.0f);
             for (int i : demo.made.bodies[0].particles)
-                middle += demo.scene.space->position(demo.world->particles()[i].at);
+                middle += demo.scene->space->position(demo.world->particles()[i].at);
             demo.view.focus(middle / static_cast<float>(demo.made.bodies[0].particles.size()), close);
         }
     }
-    say(name + ": " + std::to_string(demo.made.bodies.size()) + " bodies, " +
-        std::to_string(demo.world->particles().size()) + " particles on " + demo.scene.surfaceFile);
-
     emscripten_set_mousedown_callback("#canvas", nullptr, true, mouseDown);
     emscripten_set_mouseup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, true, mouseUp);
     emscripten_set_mousemove_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, true, mouseMove);
     emscripten_set_wheel_callback("#canvas", nullptr, true, wheel);
-    emscripten_set_keydown_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, true, key);
     emscripten_request_animation_frame_loop(frame, nullptr);
-    EM_ASM({ window.mobiusReady = true; if (window.mobiusShowPhysics) window.mobiusShowPhysics(); });
+    EM_ASM({ window.mobiusReady = true; });
     return 0;
 }
