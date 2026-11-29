@@ -1,0 +1,622 @@
+#include "view.hpp"
+#include "look.hpp"
+#include "mobius/gpu/webgpu_device.hpp"
+#include <algorithm>
+#include <cmath>
+#include <glm/vec4.hpp>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+using namespace mobius;
+using namespace look;
+
+namespace
+{
+// The surface's corners: lit as GlMap's SURFACE_VS (each against the way to
+// the eye, its side's colour), their place in the triangle for the mesh's
+// edges (WIRE_FS: within wireHalf samples of a side, smooth over one);
+// position invariant, so the edges' pass lands on the surface's depths.
+// The frame's triangles (level edge, bodies): points and colours. The
+// window's pass: each block of samples averaged.
+const char *SHADERS = R"(
+struct Uniforms
+{
+    mvp: mat4x4f,
+    eye: vec4f,
+    outside: vec4f,
+    inside: vec4f,
+    wire: vec4f,
+    params: vec4f, // ambient, the edges' half width (samples)
+}
+@group(0) @binding(0) var<uniform> u: Uniforms;
+
+struct Corner
+{
+    @builtin(position) @invariant position: vec4f,
+    @location(0) colour: vec3f,
+    @location(1) weights: vec2f,
+}
+@vertex fn surfaceVertex(@location(0) pos: vec3f, @location(1) normal: vec3f, @builtin(vertex_index) index: u32) -> Corner
+{
+    var out: Corner;
+    out.position = u.mvp * vec4f(pos, 1.0);
+    let toEye = u.eye.xyz - pos;
+    let len = length(toEye);
+    var facing = 0.0;
+    if (len > 0.0) { facing = dot(normal, toEye / len); }
+    let light = u.params.x + (1.0 - u.params.x) * abs(facing);
+    out.colour = min(select(u.inside.rgb, u.outside.rgb, facing >= 0.0) * light, vec3f(1.0));
+    let k = index % 3u;
+    out.weights = select(select(vec2f(0.0), vec2f(0.0, 1.0), k == 2u), vec2f(1.0, 0.0), k == 1u);
+    return out;
+}
+@fragment fn surfaceFragment(c: Corner) -> @location(0) vec4f { return vec4f(c.colour, 1.0); }
+@fragment fn wireFragment(c: Corner) -> @location(0) vec4f
+{
+    let b = vec3f(1.0 - c.weights.x - c.weights.y, c.weights);
+    let d = b / max(fwidth(b), vec3f(1e-6));
+    let cover = clamp(u.params.y + 0.5 - min(d.x, min(d.y, d.z)), 0.0, 1.0);
+    if (cover <= 0.0) { discard; }
+    return vec4f(u.wire.rgb, u.wire.a * cover);
+}
+
+struct Flat
+{
+    @builtin(position) position: vec4f,
+    @location(0) colour: vec4f,
+}
+@vertex fn flatVertex(@location(0) pos: vec3f, @location(1) colour: vec4f) -> Flat
+{
+    var out: Flat;
+    out.position = u.mvp * vec4f(pos, 1.0);
+    out.colour = colour;
+    return out;
+}
+@fragment fn flatFragment(f: Flat) -> @location(0) vec4f { return f.colour; }
+
+@group(0) @binding(0) var picture: texture_2d<f32>;
+@vertex fn screenVertex(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f
+{
+    return vec4f(select(-1.0, 3.0, index == 1u), select(-1.0, 3.0, index == 2u), 0.0, 1.0);
+}
+@fragment fn presentFragment(@builtin(position) at: vec4f) -> @location(0) vec4f
+{
+    let p = vec2i(at.xy) * SAMPLES;
+    var sum = vec3f(0.0);
+    for (var sy = 0; sy < SAMPLES; sy++)
+    {
+        for (var sx = 0; sx < SAMPLES; sx++) { sum += textureLoad(picture, p + vec2i(sx, sy), 0).rgb; }
+    }
+    return vec4f(sum / f32(SAMPLES * SAMPLES), 1.0);
+}
+)";
+
+WGPUStringView view(const char *text) { return WGPUStringView{text, WGPU_STRLEN}; }
+glm::vec3 normalizedOrZero(glm::vec3 v)
+{
+    const float l = glm::length(v);
+    return l > 0.0f ? v / l : glm::vec3(0.0f);
+}
+glm::vec4 colour4(Rgba c) { return glm::vec4(c.r, c.g, c.b, c.a) / 255.0f; }
+
+// The camera as a matrix (by column), as GlMap's cameraMatrix but with
+// WebGPU's depth (0 at nearZ, 1 at farZ).
+void cameraMatrix(const Camera3D &cam, float farZ, int w, int h, float out[16])
+{
+    const float sx = cam.focal / (0.5f * w), sy = cam.focal / (0.5f * h);
+    const float n = cam.nearZ, f = std::max(farZ, 2.0f * n);
+    const float a = f / (f - n), b = -f * n / (f - n);
+    const glm::vec3 z = -cam.back;
+    const float rows[4][4] = {
+        {sx * cam.right.x, sx * cam.right.y, sx * cam.right.z, -sx * glm::dot(cam.right, cam.eye)},
+        {sy * cam.up.x, sy * cam.up.y, sy * cam.up.z, -sy * glm::dot(cam.up, cam.eye)},
+        {a * z.x, a * z.y, a * z.z, -a * glm::dot(z, cam.eye) + b},
+        {z.x, z.y, z.z, -glm::dot(z, cam.eye)},
+    };
+    for (int c = 0; c < 4; c++)
+        for (int r = 0; r < 4; r++)
+            out[c * 4 + r] = rows[r][c];
+}
+
+struct UniformData
+{
+    float mvp[16];
+    float eye[4], outside[4], inside[4], wire[4], params[4];
+};
+} // namespace
+
+// ---------------------------------------------------------------------------
+// init — see the header.
+// ---------------------------------------------------------------------------
+bool View::init(WGPUDevice dev, WGPUTextureFormat format)
+{
+    onGl = false;
+    device = dev;
+    queue = wgpuDeviceGetQueue(device);
+    std::string code = SHADERS;
+    code = "const SAMPLES: i32 = " + std::to_string(SUPERSAMPLE) + ";\n" + code;
+    WGPUShaderSourceWGSL wgsl = WGPU_SHADER_SOURCE_WGSL_INIT;
+    wgsl.code = WGPUStringView{code.data(), code.size()};
+    WGPUShaderModuleDescriptor moduleInfo = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
+    moduleInfo.nextInChain = &wgsl.chain;
+    moduleInfo.label = view("the map");
+    WGPUShaderModule module = wgpuDeviceCreateShaderModule(device, &moduleInfo);
+
+    WGPUBufferDescriptor bufferInfo = WGPU_BUFFER_DESCRIPTOR_INIT;
+    bufferInfo.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst;
+    bufferInfo.size = sizeof(UniformData);
+    uniforms = wgpuDeviceCreateBuffer(device, &bufferInfo);
+    WGPUBindGroupLayoutEntry uniformEntry = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
+    uniformEntry.binding = 0;
+    uniformEntry.visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
+    uniformEntry.buffer.type = WGPUBufferBindingType_Uniform;
+    WGPUBindGroupLayoutDescriptor layoutInfo = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
+    layoutInfo.entryCount = 1;
+    layoutInfo.entries = &uniformEntry;
+    WGPUBindGroupLayout uniformLayout = wgpuDeviceCreateBindGroupLayout(device, &layoutInfo);
+    WGPUBindGroupEntry groupEntry = WGPU_BIND_GROUP_ENTRY_INIT;
+    groupEntry.binding = 0;
+    groupEntry.buffer = uniforms;
+    groupEntry.size = sizeof(UniformData);
+    WGPUBindGroupDescriptor groupInfo = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+    groupInfo.layout = uniformLayout;
+    groupInfo.entryCount = 1;
+    groupInfo.entries = &groupEntry;
+    uniformGroup = wgpuDeviceCreateBindGroup(device, &groupInfo);
+    WGPUPipelineLayoutDescriptor pipelineLayoutInfo = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
+    pipelineLayoutInfo.bindGroupLayoutCount = 1;
+    pipelineLayoutInfo.bindGroupLayouts = &uniformLayout;
+    WGPUPipelineLayout mapLayout = wgpuDeviceCreatePipelineLayout(device, &pipelineLayoutInfo);
+
+    WGPUBindGroupLayoutEntry textureEntry = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
+    textureEntry.binding = 0;
+    textureEntry.visibility = WGPUShaderStage_Fragment;
+    textureEntry.texture.sampleType = WGPUTextureSampleType_UnfilterableFloat;
+    textureEntry.texture.viewDimension = WGPUTextureViewDimension_2D;
+    layoutInfo.entries = &textureEntry;
+    presentLayout = wgpuDeviceCreateBindGroupLayout(device, &layoutInfo);
+    pipelineLayoutInfo.bindGroupLayouts = &presentLayout;
+    WGPUPipelineLayout screenLayout = wgpuDeviceCreatePipelineLayout(device, &pipelineLayoutInfo);
+
+    // The pipelines: the surface (depth written), its edges (blended over,
+    // on its depths), the frame's triangles (blended, depth tested, not
+    // written: drawn in order), the window's pass.
+    WGPUVertexAttribute surfaceAttributes[2] = {WGPU_VERTEX_ATTRIBUTE_INIT, WGPU_VERTEX_ATTRIBUTE_INIT};
+    surfaceAttributes[0].format = WGPUVertexFormat_Float32x3;
+    surfaceAttributes[0].offset = 0;
+    surfaceAttributes[0].shaderLocation = 0;
+    surfaceAttributes[1].format = WGPUVertexFormat_Float32x3;
+    surfaceAttributes[1].offset = 12;
+    surfaceAttributes[1].shaderLocation = 1;
+    WGPUVertexBufferLayout surfaceVertex = WGPU_VERTEX_BUFFER_LAYOUT_INIT;
+    surfaceVertex.stepMode = WGPUVertexStepMode_Vertex;
+    surfaceVertex.arrayStride = 24;
+    surfaceVertex.attributeCount = 2;
+    surfaceVertex.attributes = surfaceAttributes;
+    WGPUVertexAttribute flatAttributes[2] = {WGPU_VERTEX_ATTRIBUTE_INIT, WGPU_VERTEX_ATTRIBUTE_INIT};
+    flatAttributes[0].format = WGPUVertexFormat_Float32x3;
+    flatAttributes[0].offset = 0;
+    flatAttributes[0].shaderLocation = 0;
+    flatAttributes[1].format = WGPUVertexFormat_Unorm8x4;
+    flatAttributes[1].offset = 12;
+    flatAttributes[1].shaderLocation = 1;
+    WGPUVertexBufferLayout flatVertex = WGPU_VERTEX_BUFFER_LAYOUT_INIT;
+    flatVertex.stepMode = WGPUVertexStepMode_Vertex;
+    flatVertex.arrayStride = 16;
+    flatVertex.attributeCount = 2;
+    flatVertex.attributes = flatAttributes;
+
+    WGPUBlendState blend = WGPU_BLEND_STATE_INIT;
+    blend.color = {WGPUBlendOperation_Add, WGPUBlendFactor_SrcAlpha, WGPUBlendFactor_OneMinusSrcAlpha};
+    blend.alpha = {WGPUBlendOperation_Add, WGPUBlendFactor_One, WGPUBlendFactor_OneMinusSrcAlpha};
+    auto make = [&](const char *name, WGPUPipelineLayout layout, const char *vertexEntry, const WGPUVertexBufferLayout *buffer,
+                    const char *fragmentEntry, WGPUTextureFormat target, bool blended, int depthMode) {
+        WGPUColorTargetState colourTarget = WGPU_COLOR_TARGET_STATE_INIT;
+        colourTarget.format = target;
+        colourTarget.blend = blended ? &blend : nullptr;
+        WGPUFragmentState fragment = WGPU_FRAGMENT_STATE_INIT;
+        fragment.module = module;
+        fragment.entryPoint = view(fragmentEntry);
+        fragment.targetCount = 1;
+        fragment.targets = &colourTarget;
+        WGPUDepthStencilState depthState = WGPU_DEPTH_STENCIL_STATE_INIT;
+        depthState.format = WGPUTextureFormat_Depth24Plus;
+        depthState.depthWriteEnabled = depthMode == 1 ? WGPUOptionalBool_True : WGPUOptionalBool_False;
+        depthState.depthCompare = depthMode == 1 ? WGPUCompareFunction_Less : WGPUCompareFunction_LessEqual;
+        WGPURenderPipelineDescriptor info = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
+        info.label = view(name);
+        info.layout = layout;
+        info.vertex.module = module;
+        info.vertex.entryPoint = view(vertexEntry);
+        info.vertex.bufferCount = buffer ? 1 : 0;
+        info.vertex.buffers = buffer;
+        info.primitive.topology = WGPUPrimitiveTopology_TriangleList;
+        info.primitive.cullMode = WGPUCullMode_None;
+        info.depthStencil = depthMode == 0 ? nullptr : &depthState;
+        info.fragment = &fragment;
+        return wgpuDeviceCreateRenderPipeline(device, &info);
+    };
+    surfacePipeline = make("the surface", mapLayout, "surfaceVertex", &surfaceVertex, "surfaceFragment",
+                           WGPUTextureFormat_RGBA8Unorm, false, 1);
+    wirePipeline = make("the mesh's edges", mapLayout, "surfaceVertex", &surfaceVertex, "wireFragment",
+                        WGPUTextureFormat_RGBA8Unorm, true, 2);
+    flatPipeline = make("the frame's triangles", mapLayout, "flatVertex", &flatVertex, "flatFragment",
+                        WGPUTextureFormat_RGBA8Unorm, true, 2);
+    presentPipeline = make("the window", screenLayout, "screenVertex", nullptr, "presentFragment", format, false, 0);
+    wgpuShaderModuleRelease(module);
+    wgpuPipelineLayoutRelease(mapLayout);
+    wgpuPipelineLayoutRelease(screenLayout);
+    wgpuBindGroupLayoutRelease(uniformLayout);
+    return surfacePipeline && wirePipeline && flatPipeline && presentPipeline;
+}
+
+// ---------------------------------------------------------------------------
+// setSurface — as Saddle's MapView::prepareSurface: each corner's normal the
+// sum of its vertex's triangles' (larger ones counting more) that bend
+// less than 60° from its own, so a smooth surface is lit smoothly and a
+// sharp edge stays sharp; the triangles unindexed (position, normal) on the
+// GPU; the open edges; the sphere round it.
+// ---------------------------------------------------------------------------
+void View::setSurface(const Surface &surface)
+{
+    const float CREASE = std::cos(static_cast<float>(M_PI) / 3.0f);
+    positions = surface.positions;
+    const size_t count = surface.triangles.size();
+    std::vector<glm::vec3> faceNormals(count);
+    std::vector<std::vector<int>> around(positions.size());
+    openEdges.clear();
+    for (size_t n = 0; n < count; n++)
+    {
+        const std::array<int, 3> &t = surface.triangles[n];
+        faceNormals[n] = glm::cross(positions[t[1]] - positions[t[0]], positions[t[2]] - positions[t[0]]);
+        for (int k = 0; k < 3; k++)
+        {
+            around[t[k]].push_back(static_cast<int>(n));
+            if (surface.neighbours[n][k] < 0)
+                openEdges.push_back({t[k], t[(k + 1) % 3]});
+        }
+    }
+    std::vector<float> vertices;
+    vertices.reserve(count * 3 * 6);
+    for (size_t n = 0; n < count; n++)
+    {
+        const glm::vec3 own = normalizedOrZero(faceNormals[n]);
+        for (int k = 0; k < 3; k++)
+        {
+            glm::vec3 sum(0.0f);
+            for (int m : around[surface.triangles[n][k]])
+                if (glm::dot(own, normalizedOrZero(faceNormals[m])) >= CREASE)
+                    sum += faceNormals[m];
+            const glm::vec3 normal = normalizedOrZero(sum), p = positions[surface.triangles[n][k]];
+            vertices.insert(vertices.end(), {p.x, p.y, p.z, normal.x, normal.y, normal.z});
+        }
+    }
+    surfaceVertices = static_cast<uint32_t>(count * 3);
+    surfaceData = std::move(vertices);
+    uploadSurface();
+
+    glm::vec3 low = positions.empty() ? glm::vec3(0.0f) : positions[0], high = low;
+    for (const glm::vec3 &p : positions)
+    {
+        low = glm::min(low, p);
+        high = glm::max(high, p);
+    }
+    centre = 0.5f * (low + high);
+    radius = 1e-3f;
+    for (const glm::vec3 &p : positions)
+        radius = std::max(radius, glm::length(p - centre));
+    reset();
+}
+
+// The surface's corners to the GPU (WebGPU's buffer; WebGL2's: view_gl.cpp).
+void View::uploadSurface()
+{
+    if (onGl)
+    {
+        uploadSurfaceGl();
+        return;
+    }
+    if (surfaceBuffer)
+        wgpuBufferRelease(surfaceBuffer);
+    WGPUBufferDescriptor info = WGPU_BUFFER_DESCRIPTOR_INIT;
+    info.usage = WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst;
+    info.size = std::max<size_t>(surfaceData.size() * sizeof(float), 4);
+    surfaceBuffer = wgpuDeviceCreateBuffer(device, &info);
+    wgpuQueueWriteBuffer(queue, surfaceBuffer, 0, surfaceData.data(), surfaceData.size() * sizeof(float));
+}
+
+// ---------------------------------------------------------------------------
+// The camera (MapView::makeCamera) and how it moves (orbit, pan, zoomBy).
+// ---------------------------------------------------------------------------
+Camera3D View::makeCamera(int w, int h) const
+{
+    Camera3D c;
+    c.focal = 0.5f * static_cast<float>(h) / std::tan(0.5f * FIELD_OF_VIEW);
+    c.centreX = 0.5f * static_cast<float>(w);
+    c.centreY = 0.5f * static_cast<float>(h);
+    const glm::vec3 up = {0.0f, 1.0f, 0.0f}, ahead = {0.0f, 0.0f, -1.0f};
+    const float distance = ORBIT_ROOM * radius / std::sin(0.5f * FIELD_OF_VIEW) / zoom;
+    const glm::vec3 facing = ahead * std::cos(turn) + glm::cross(up, ahead) * std::sin(turn);
+    const float cs = std::cos(tilt), sn = std::sin(tilt);
+    c.back = facing * -cs + up * sn;
+    c.up = facing * sn + up * cs;
+    c.right = glm::cross(c.up, c.back);
+    c.eye = centre + shift + c.back * distance;
+    c.nearZ = 0.01f * distance;
+    return c;
+}
+
+void View::orbit(float dx, float dy)
+{
+    turn -= dx * DRAG_TURN;
+    tilt = std::clamp(tilt + dy * DRAG_TURN, -1.55f, 1.55f);
+}
+
+void View::pan(float dx, float dy)
+{
+    const float distance = ORBIT_ROOM * radius / std::sin(0.5f * FIELD_OF_VIEW) / zoom;
+    const float unitsPerPixel = sampling * distance / std::max(cam.focal, 1.0f);
+    shift -= cam.right * (dx * unitsPerPixel) - cam.up * (dy * unitsPerPixel);
+}
+
+void View::zoomBy(float steps) { zoom = std::clamp(zoom * std::pow(ZOOM_STEP, steps), ZOOM_MIN, ZOOM_MAX); }
+
+void View::focus(glm::vec3 point, float zoomTo)
+{
+    shift = point - centre;
+    zoom = std::clamp(zoomTo, ZOOM_MIN, ZOOM_MAX);
+}
+
+void View::reset()
+{
+    zoom = 1.0f;
+    turn = DEFAULT_TURN;
+    tilt = DEFAULT_TILT;
+    shift = glm::vec3(0.0f);
+}
+
+// A line a..b as a ribbon facing the camera, `pixels` wide on the window
+// (MapView::drawRibbon), a hair nearer than the surface.
+void View::ribbon(std::vector<Vertex> &out, glm::vec3 a, glm::vec3 b, Rgba colour, float pixels) const
+{
+    const float da = cam.toView(a).z, db = cam.toView(b).z;
+    if (da <= cam.nearZ || db <= cam.nearZ)
+        return;
+    a += (cam.eye - a) * (0.5f * LIFT);
+    b += (cam.eye - b) * (0.5f * LIFT);
+    const glm::vec3 across = normalizedOrZero(glm::cross(b - a, cam.eye - 0.5f * (a + b)));
+    const float half = 0.5f * pixels * sampling / cam.focal;
+    const glm::vec3 wa = across * (half * da), wb = across * (half * db);
+    for (const glm::vec3 &p : {a + wa, a - wa, b - wb, a + wa, b - wb, b + wb})
+        out.push_back({p.x, p.y, p.z, colour});
+}
+
+// ---------------------------------------------------------------------------
+// makeLook — the bodies' look as Saddle's MapView gives it: its numbers, and
+// each body's colour (its drawing's, or BODY_PALETTE by its place among the
+// bodies made; the pieces it broke into keep it).
+// ---------------------------------------------------------------------------
+BodyDrawer::Look View::makeLook(const ParticleWorld &world, const Scene::Made &made) const
+{
+    std::vector<int> madeIndex;
+    for (size_t k = 0; k < made.bodies.size(); k++)
+    {
+        const int id = made.bodies[k].body;
+        if (id >= static_cast<int>(madeIndex.size()))
+            madeIndex.resize(id + 1, -1);
+        madeIndex[id] = static_cast<int>(k);
+    }
+    BodyDrawer::Look look;
+    look.cam = cam;
+    look.sampling = sampling;
+    look.lift = LIFT;
+    look.bodyLift = BODY_LIFT;
+    look.layerStep = LAYER_STEP;
+    look.linePixels = LINE_THIN;
+    look.dotPixels = DOT_PIXELS;
+    look.blood = BLOOD;
+    look.calm = CALM;
+    look.dotCorners = DOT_CORNERS;
+    look.coreCorners = CORE_CORNERS;
+    look.haloShade = HALO_SHADE;
+    look.coreShare = CORE_SHARE;
+    look.joinShare = JOIN_SHARE;
+    look.outlineShare = OUTLINE_SHARE;
+    look.outlinePixels = OUTLINE_PIXELS;
+    for (int body = 0; body < world.bodyCount(); body++)
+    {
+        const int root = world.rootOf(body);
+        const int k = root >= 0 && root < static_cast<int>(madeIndex.size()) ? madeIndex[root] : -1;
+        Rgba c = BODY_PALETTE[0];
+        if (k >= 0)
+        {
+            const Scene::BodySpec &spec = *made.specs[k];
+            if (!spec.file.empty() && !spec.svg.outlines.empty())
+                c = {spec.svg.outlines.front().colour.r, spec.svg.outlines.front().colour.g,
+                     spec.svg.outlines.front().colour.b, 255};
+            else
+                c = BODY_PALETTE[k % (sizeof BODY_PALETTE / sizeof BODY_PALETTE[0])];
+        }
+        look.lineColour.push_back(c);
+        look.nodeColour.push_back(c);
+        look.outlineColour.push_back({0, 0, 0, 0});
+    }
+    return look;
+}
+
+// The level's edge, LINE_THICK ribbons, for the camera now.
+void View::edgeTriangles(std::vector<Vertex> &out) const
+{
+    for (const std::array<int, 2> &e : openEdges)
+        ribbon(out, positions[e[0]], positions[e[1]], LEVEL_EDGE, LINE_THICK);
+}
+
+// The pictures `sampling` times the window's size: colour and depth.
+void View::makeTargets(int w, int h)
+{
+    if (w == targetW && h == targetH && colour)
+        return;
+    targetW = w;
+    targetH = h;
+    if (colour)
+        wgpuTextureRelease(colour);
+    if (depth)
+        wgpuTextureRelease(depth);
+    WGPUTextureDescriptor info = WGPU_TEXTURE_DESCRIPTOR_INIT;
+    info.size = {static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1};
+    info.format = WGPUTextureFormat_RGBA8Unorm;
+    info.usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding;
+    colour = wgpuDeviceCreateTexture(device, &info);
+    info.format = WGPUTextureFormat_Depth24Plus;
+    info.usage = WGPUTextureUsage_RenderAttachment;
+    depth = wgpuDeviceCreateTexture(device, &info);
+    if (presentGroup)
+        wgpuBindGroupRelease(presentGroup);
+    WGPUTextureView colourView = wgpuTextureCreateView(colour, nullptr);
+    WGPUBindGroupEntry entry = WGPU_BIND_GROUP_ENTRY_INIT;
+    entry.binding = 0;
+    entry.textureView = colourView;
+    WGPUBindGroupDescriptor group = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+    group.layout = presentLayout;
+    group.entryCount = 1;
+    group.entries = &entry;
+    presentGroup = wgpuDeviceCreateBindGroup(device, &group);
+    wgpuTextureViewRelease(colourView);
+}
+
+// ---------------------------------------------------------------------------
+// draw — see the header: the bodies drawn by the physics first (their own
+// run), then one pass into the supersampled picture (surface, edges in
+// debug, the level's edge, the bodies) and one onto the window.
+// ---------------------------------------------------------------------------
+void View::draw(WGPUTextureView target, int w, int h, GpuPhysics &gpu, const ParticleWorld &world,
+                const ParticleSpace &space, const Scene::Made &made)
+{
+    sampling = SUPERSAMPLE;
+    const int tw = w * sampling, th = h * sampling;
+    makeTargets(tw, th);
+    cam = makeCamera(tw, th);
+
+    const BodyDrawer::Look look = makeLook(world, made);
+    unsigned unusedName = 0;
+    int bodyVertices = 0;
+    WGPUBuffer bodies = nullptr;
+    if (world.gpu)
+    {
+        if (world.gpuCurrent() && gpu.drawBodies(look, unusedName, bodyVertices) && bodyVertices > 0)
+            bodies = static_cast<WebGpuDevice *>(gpu.gpuDevice())->buffer(BODY_VERTICES);
+    }
+    else
+    {
+        meshBodies(world, space, look, mesh);
+        const size_t bytes = mesh.size() * sizeof(BodyVertex);
+        if (bytes > meshCapacity)
+        {
+            if (meshBuffer)
+                wgpuBufferRelease(meshBuffer);
+            meshCapacity = std::max<size_t>(2 * bytes, 65536);
+            WGPUBufferDescriptor info = WGPU_BUFFER_DESCRIPTOR_INIT;
+            info.usage = WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst;
+            info.size = meshCapacity;
+            meshBuffer = wgpuDeviceCreateBuffer(device, &info);
+        }
+        if (bytes > 0)
+        {
+            wgpuQueueWriteBuffer(queue, meshBuffer, 0, mesh.data(), bytes);
+            bodies = meshBuffer;
+            bodyVertices = static_cast<int>(mesh.size());
+        }
+    }
+
+    // The level's edge.
+    std::vector<Vertex> edge;
+    edgeTriangles(edge);
+    const size_t edgeBytes = edge.size() * sizeof(Vertex);
+    if (edgeBytes > edgeCapacity)
+    {
+        if (edgeBuffer)
+            wgpuBufferRelease(edgeBuffer);
+        edgeCapacity = std::max<size_t>(edgeBytes, 65536);
+        WGPUBufferDescriptor info = WGPU_BUFFER_DESCRIPTOR_INIT;
+        info.usage = WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst;
+        info.size = edgeCapacity;
+        edgeBuffer = wgpuDeviceCreateBuffer(device, &info);
+    }
+    if (edgeBytes > 0)
+        wgpuQueueWriteBuffer(queue, edgeBuffer, 0, edge.data(), edgeBytes);
+
+    UniformData data{};
+    const float farZ = glm::length(cam.eye - centre) + 1.01f * radius;
+    cameraMatrix(cam, farZ, tw, th, data.mvp);
+    const glm::vec4 eye(cam.eye, 1.0f), outside = colour4(SURFACE_OUTSIDE), inside = colour4(SURFACE_INSIDE),
+                    wire = colour4(SURFACE_EDGE);
+    std::memcpy(data.eye, &eye, 16);
+    std::memcpy(data.outside, &outside, 16);
+    std::memcpy(data.inside, &inside, 16);
+    std::memcpy(data.wire, &wire, 16);
+    data.params[0] = SURFACE_AMBIENT;
+    data.params[1] = 0.5f * LINE_THIN * sampling;
+    wgpuQueueWriteBuffer(queue, uniforms, 0, &data, sizeof data);
+
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(device, nullptr);
+    WGPUTextureView colourView = wgpuTextureCreateView(colour, nullptr), depthView = wgpuTextureCreateView(depth, nullptr);
+    WGPURenderPassColorAttachment colourAttachment = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+    colourAttachment.view = colourView;
+    colourAttachment.loadOp = WGPULoadOp_Clear;
+    colourAttachment.storeOp = WGPUStoreOp_Store;
+    colourAttachment.clearValue = {BACKGROUND.r / 255.0, BACKGROUND.g / 255.0, BACKGROUND.b / 255.0, 1.0};
+    WGPURenderPassDepthStencilAttachment depthAttachment = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
+    depthAttachment.view = depthView;
+    depthAttachment.depthLoadOp = WGPULoadOp_Clear;
+    depthAttachment.depthStoreOp = WGPUStoreOp_Discard;
+    depthAttachment.depthClearValue = 1.0f;
+    WGPURenderPassDescriptor passInfo = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+    passInfo.colorAttachmentCount = 1;
+    passInfo.colorAttachments = &colourAttachment;
+    passInfo.depthStencilAttachment = &depthAttachment;
+    WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(encoder, &passInfo);
+    wgpuRenderPassEncoderSetBindGroup(pass, 0, uniformGroup, 0, nullptr);
+    wgpuRenderPassEncoderSetPipeline(pass, surfacePipeline);
+    wgpuRenderPassEncoderSetVertexBuffer(pass, 0, surfaceBuffer, 0, WGPU_WHOLE_SIZE);
+    wgpuRenderPassEncoderDraw(pass, surfaceVertices, 1, 0, 0);
+    if (debug)
+    {
+        wgpuRenderPassEncoderSetPipeline(pass, wirePipeline);
+        wgpuRenderPassEncoderDraw(pass, surfaceVertices, 1, 0, 0);
+    }
+    wgpuRenderPassEncoderSetPipeline(pass, flatPipeline);
+    if (!edge.empty())
+    {
+        wgpuRenderPassEncoderSetVertexBuffer(pass, 0, edgeBuffer, 0, edgeBytes);
+        wgpuRenderPassEncoderDraw(pass, static_cast<uint32_t>(edge.size()), 1, 0, 0);
+    }
+    if (bodies)
+    {
+        wgpuRenderPassEncoderSetVertexBuffer(pass, 0, bodies, 0, static_cast<uint64_t>(bodyVertices) * 16);
+        wgpuRenderPassEncoderDraw(pass, static_cast<uint32_t>(bodyVertices), 1, 0, 0);
+    }
+    wgpuRenderPassEncoderEnd(pass);
+    wgpuRenderPassEncoderRelease(pass);
+
+    WGPURenderPassColorAttachment windowAttachment = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+    windowAttachment.view = target;
+    windowAttachment.loadOp = WGPULoadOp_Clear;
+    windowAttachment.storeOp = WGPUStoreOp_Store;
+    WGPURenderPassDescriptor windowInfo = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+    windowInfo.colorAttachmentCount = 1;
+    windowInfo.colorAttachments = &windowAttachment;
+    pass = wgpuCommandEncoderBeginRenderPass(encoder, &windowInfo);
+    wgpuRenderPassEncoderSetPipeline(pass, presentPipeline);
+    wgpuRenderPassEncoderSetBindGroup(pass, 0, presentGroup, 0, nullptr);
+    wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+    wgpuRenderPassEncoderEnd(pass);
+    wgpuRenderPassEncoderRelease(pass);
+
+    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, nullptr);
+    wgpuQueueSubmit(queue, 1, &commands);
+    wgpuCommandBufferRelease(commands);
+    wgpuCommandEncoderRelease(encoder);
+    wgpuTextureViewRelease(colourView);
+    wgpuTextureViewRelease(depthView);
+}

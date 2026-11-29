@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7486ad"/>
+      <stop offset="1" stop-color="#4e5c78"/>
+    </linearGradient>
+    <clipPath id="over"><path d="M2 56 L62 8 V0 H0 V56 Z"/></clipPath>
+    <radialGradient id="halo">
+      <stop offset="0.3" stop-color="#ffd65a" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#ffd65a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#14141e"/>
+  <!-- the band: a figure-eight whose colour flips at the crossing,
+       slate on top, plum underneath, as a Mobius strip shows both -->
+  <g fill="none" stroke-linecap="butt">
+    <path d="M32 32 C24 22 7 18 7 32 C7 46 24 42 32 32" stroke="#cdd7eb" stroke-width="12.5"/>
+    <path d="M32 32 C24 22 7 18 7 32 C7 46 24 42 32 32" stroke="#604652" stroke-width="8.5"/>
+    <path d="M32 32 C40 22 57 18 57 32 C57 46 40 42 32 32" stroke="#cdd7eb" stroke-width="12.5"/>
+    <path d="M32 32 C40 22 57 18 57 32 C57 46 40 42 32 32" stroke="url(#top)" stroke-width="8.5"/>
+    <!-- at the twist the plum strand passes over: the plum half again,
+         only up-left of the crossing -->
+    <g clip-path="url(#over)">
+      <path d="M32 32 C24 22 7 18 7 32" stroke="#cdd7eb" stroke-width="12.5"/>
+      <path d="M32 32 C24 22 7 18 7 32" stroke="#604652" stroke-width="8.5"/>
+    </g>
+  </g>
+  <!-- a body riding the top side: three particles and their joins -->
+  <path d="M43 22 L53 27 L44 32 Z" fill="none" stroke="#ffd65a" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="43" cy="22" r="6" fill="url(#halo)"/>
+  <circle cx="53" cy="27" r="6" fill="url(#halo)"/>
+  <circle cx="44" cy="32" r="6" fill="url(#halo)"/>
+  <circle cx="43" cy="22" r="3.1" fill="#fff2bf"/>
+  <circle cx="53" cy="27" r="3.1" fill="#fff2bf"/>
+  <circle cx="44" cy="32" r="3.1" fill="#fff2bf"/>
+</svg>

@@ -1,0 +1,3 @@
+[submodule "mobius"]
+	path = mobius
+	url = https://github.com/GerhardMe/mobius.git

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobius demo</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<!--
+  The demo's page: the canvas the physics is drawn on, and a line or two
+  of what it says. Served from localhost it reloads itself when a new
+  build lands (build/site/version.txt changes).
+-->
+<style>
+  :root { --background: #14141e; --text: #d8dce6; --dim: #8a90a0; }
+  html, body { margin: 0; height: 100%; background: var(--background); color: var(--text); overflow: hidden; }
+  #canvas { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; left: 16px; top: 12px; font: 13px/1.5 system-ui, sans-serif; pointer-events: none; }
+  #hud b { font-weight: 600; letter-spacing: 0.02em; }
+  #hud .dim { color: var(--dim); }
+  #physics { position: fixed; right: 16px; top: 12px; font: 13px system-ui, sans-serif; color: var(--text);
+             background: #262838; border: 1px solid #3a3d52; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  #physics:hover:enabled { background: #30334a; }
+  #physics:disabled { color: var(--dim); cursor: default; }
+  #help { position: fixed; left: 16px; bottom: 12px; font: 12px/1.5 system-ui, sans-serif; color: var(--dim); pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="canvas" oncontextmenu="event.preventDefault()"></canvas>
+<div id="hud"><b>Mobius</b> <span class="dim">particle physics on curved surfaces</span><div id="said" class="dim"></div><div id="status" class="dim"></div></div>
+<button id="physics" title="P">Physics: GPU</button>
+<div id="help">P: physics GPU/CPU &middot; drag: turn &middot; right drag: move &middot; wheel: zoom &middot; G: mesh &middot; R: reset camera &middot; Space: pause &middot; ?scene=hump|break|drift|wormhole</div>
+<script>
+  const said = document.getElementById('said');
+  window.mobiusSay = text => { said.textContent = text; };
+  window.mobiusStatus = text => { document.getElementById('status').textContent = text; console.log(text); };
+
+  var Module = { canvas: document.getElementById('canvas'), print: t => console.log(t), printErr: t => console.warn(t) };
+  // The physics on the GPU or the CPU (the button, or P): the demo's
+  // demo_physics, which may wait (going to the CPU fetches the GPU's world).
+  const physicsButton = document.getElementById('physics');
+  let onGpu = new URLSearchParams(location.search).get('physics') !== 'cpu';
+  const showPhysics = () => {
+    if (window.mobiusNoGpu) onGpu = false;
+    physicsButton.textContent = 'Physics: ' + (onGpu ? 'GPU' : 'CPU') + (window.mobiusNoGpu ? ' (no WebGPU here)' : '');
+    physicsButton.disabled = !!window.mobiusNoGpu;
+  };
+  async function togglePhysics() {
+    if (!window.mobiusReady || window.mobiusNoGpu) return;
+    try {
+      onGpu = (await Module._demo_physics(onGpu ? 0 : 1)) === 1;
+    } catch (e) {
+      console.warn('switching the physics: ' + e);
+    }
+    showPhysics();
+  }
+  window.mobiusShowPhysics = showPhysics;
+  physicsButton.addEventListener('click', e => { e.currentTarget.blur(); togglePhysics(); });
+  window.addEventListener('keydown', e => { if (e.code === 'KeyP') togglePhysics(); });
+  showPhysics();
+  // ?flip=SECONDS: the physics switched after that long, and back after as
+  // long again (a check of the switch both ways).
+  const flip = Number(new URLSearchParams(location.search).get('flip'));
+  if (flip > 0) {
+    const later = seconds => new Promise(r => setTimeout(r, seconds * 1000));
+    (async () => {
+      while (!window.mobiusReady) await later(0.2);
+      for (let k = 0; k < 2; k++) {
+        await later(flip);
+        await togglePhysics();
+        console.log('switched: ' + (onGpu ? 'GPU' : 'CPU'));
+      }
+    })();
+  }
+  // Live reload, on localhost only: the page reloads when a new build lands.
+  if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+    let built = null;
+    setInterval(async () => {
+      try {
+        const now = (await (await fetch('version.txt', { cache: 'no-store' })).text()).trim();
+        if (built !== null && now !== built) location.reload();
+        built = now;
+      } catch (e) {}
+    }, 1000);
+  }
+</script>
+<script src="demo.js"></script>
+</body>
+</html>
