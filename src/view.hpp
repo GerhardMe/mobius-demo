@@ -28,7 +28,7 @@ public:
     // The same on WebGL2 (the canvas's context current).
     bool initGl();
     // The surface to draw (its corners' normals, its open edges, the sphere
-    // round it).
+    // round it); the first one frames the camera.
     void setSurface(const mobius::Surface &surface);
     // The frame into target (w × h pixels): the surface, its edge, and the
     // bodies (on the GPU's physics: drawn there).
@@ -82,6 +82,7 @@ private:
     std::vector<std::array<int, 2>> openEdges;
     glm::vec3 centre{0.0f}, shift{0.0f};
     float radius = 1.0f, zoom = 1.0f, turn = 0.0f, tilt = 0.6f;
+    bool framed = false; // the camera set once (setSurface)
     mobius::Camera3D cam;
     int sampling = 2;
 

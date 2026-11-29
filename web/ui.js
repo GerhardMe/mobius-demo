@@ -4,7 +4,7 @@
 // The demo (demo.js, Mobius) calls in: mobiusScene when a scene has loaded,
 // mobiusStatus once a second, mobiusSay with news, mobiusReady when it
 // runs; and is called: _demo_load and _demo_physics (they may wait for the
-// GPU), _demo_toggle.
+// GPU), _demo_toggle (pause, mesh).
 "use strict";
 
 const $ = id => document.getElementById(id);
@@ -125,13 +125,11 @@ $("infoClose").addEventListener("click", () => $("info").classList.add("hidden")
 $("restart").addEventListener("click", () => state.scene && loadScene(state.scene));
 $("pause").addEventListener("click", () => { state.paused = toggle(0) === 1; showStatus(); });
 $("mesh").addEventListener("change", () => { $("mesh").checked = toggle(1) === 1; });
-$("camera").addEventListener("click", () => toggle(2));
 window.addEventListener("keydown", e => {
     if (e.target.closest("input")) return;
     if (e.code === "KeyP") togglePhysics();
     else if (e.code === "Space") { state.paused = toggle(0) === 1; showStatus(); e.preventDefault(); }
     else if (e.code === "KeyG") $("mesh").checked = toggle(1) === 1;
-    else if (e.code === "KeyR") toggle(2);
     else if (e.code === "Escape") $("info").classList.add("hidden");
 });
 // (The demo says when it runs, and whether it found WebGPU.)
