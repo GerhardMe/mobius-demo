@@ -49,9 +49,37 @@ build, restart, health check), `mobiusDemo.service` (127.0.0.1:4323,
 hardened); in the `server` repo a Caddy block, the autodeploy line and the
 sudo rules.
 
+## Phones: iPhone (2026-11-30)
+
+The page did not start on an iPhone (Firefox there, WebKit as every iOS
+browser): the build needs JSPI, WebKit has none, and Emscripten aborts
+before main. Reproduced in Chromium with WebAssembly.Suspending removed
+(`page-shot.mjs --no-jspi`).
+
+- A second link of the same objects without JSPI (`demo-nojspi.js`),
+  loaded by ui.js where there is no JSPI (`?nojspi=1` anywhere): it never
+  waits, so the CPU's physics and WebGL2 (main.cpp skips WebGPU without
+  JSPI). Its memory capped at 1 GB (iOS's shared memory).
+- Mobius's ThreadPool runs on the caller alone where the browser cannot
+  start threads (found in WebKitGTK: no SharedArrayBuffer; it aborted).
+- Linked at -O2 (it was not: assertions on, no wasm-opt): demo.js 348 → 176
+  kB, demo.wasm 1.49 → 1.14 MB. The objects now rebuilt when Mobius's
+  headers change.
+- Checked: WebKitGTK 2.54 (MiniBrowser on Xvfb, a temporary `nix shell`, not
+  a dependency): break and wormhole run, 60 fps, step 5–9 ms on one thread;
+  Chromium with and without JSPI as before. Not yet checked on the phone
+  itself (it is live after the push).
+- Benchmarks now have the eGPU (RTX 2080): break on the GPU 0.6 ms of CPU a
+  step, on the CPU 4.5–5.5 ms; all scenes are vsync-bound at 60 fps, so a
+  bigger scene is needed to compare.
+
 ## Next
+
+- Phones: touch (orbit, pinch zoom: the canvas takes mouse events only), the
+  status bar at narrow widths; WebGPU on iOS (Safari 26 has it) needs the
+  waits gone: Mobius's setup and readbacks made asynchronous (callbacks)
+  rather than waiting through JSPI, then one build for all.
 
 - B2b: grab bodies with the mouse.
 - B2c: a Shapes window: drop shapes (picker, material, size), select, delete.
-- B2d: phones and touch.
 - Mobius: choose the CPU or GPU by the world's size; the physics in a worker (the main thread waits on the thread pool now).

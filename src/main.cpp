@@ -387,9 +387,12 @@ int main()
     };
     const std::string name = param("scene", "break");
     demo.shotAt = std::atof(param("shot", "-1").c_str());
-    // WebGPU where the browser has it (an adapter), else WebGL2 and the CPU.
+    // WebGPU where the browser has it (an adapter) and can wait for it
+    // (JSPI: demo-nojspi.js, for the browsers without, never waits), else
+    // WebGL2 and the CPU.
     const bool hasWebGpu = EM_ASM_INT({ return navigator.gpu ? 1 : 0; });
-    if (!hasWebGpu || !openGpu())
+    const bool canWait = EM_ASM_INT({ return typeof WebAssembly.Suspending == 'function' ? 1 : 0; });
+    if (!hasWebGpu || !canWait || !openGpu())
     {
         if (!openGl())
         {
@@ -398,7 +401,8 @@ int main()
         }
         demo.onGl = true;
         EM_ASM({ window.mobiusNoGpu = true; });
-        say("No WebGPU here: the physics on the CPU, drawn with WebGL2");
+        say(hasWebGpu && !canWait ? "No JSPI here (WebGPU cannot be waited for): the physics on the CPU, drawn with WebGL2"
+                                  : "No WebGPU here: the physics on the CPU, drawn with WebGL2");
     }
     demo.pool = std::make_unique<ThreadPool>();
     if (demo.onGl ? !demo.view.initGl() : !demo.view.init(demo.device, demo.format))
