@@ -53,6 +53,7 @@ window.mobiusStatus = (onGpu, fps, stepMs, gpuMs, paused) => {
     console.log($("status").textContent);
 };
 window.mobiusSay = text => {
+    console.log(text);
     state.said = text;
     showStatus();
 };
@@ -159,6 +160,14 @@ if (flip > 0) {
 }
 
 var Module = { canvas: $("canvas"), print: t => console.log(t), printErr: t => console.warn(t) };
+
+// The demo, built with JSPI where the browser has it (it may then wait for
+// the GPU); else (Safari, every browser on iOS) the build that never waits:
+// the CPU and WebGL2. (?nojspi=1: that build anyway.)
+const demoScript = document.createElement("script");
+const jspi = typeof WebAssembly.Suspending === "function" && !new URLSearchParams(location.search).has("nojspi");
+demoScript.src = jspi ? "demo.js" : "demo-nojspi.js";
+document.body.appendChild(demoScript);
 
 // Live reload, on localhost only: the page reloads when a new build lands.
 if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {

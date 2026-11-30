@@ -9,8 +9,11 @@ drawn as [Saddle](https://github.com/GerhardMe/saddle) drew them.
 - **WebGPU** where the browser has it: the physics steps on the GPU and the
   bodies are drawn straight from its buffers (nothing read back). A button
   (or P) switches the physics to the CPU and back while it runs.
-- **WebGL2** where it does not (Firefox and Chromium on Linux, for now):
-  the physics on the CPU (threaded WebAssembly), the same look.
+- **WebGL2** where it does not (Firefox and Chromium on Linux, for now),
+  or where the browser cannot wait for the GPU (no JSPI: Safari, so every
+  browser on iOS; ui.js then loads `demo-nojspi.js`, the same objects
+  linked without JSPI): the physics on the CPU (threaded WebAssembly, or
+  one thread where the page cannot start threads), the same look.
 
 ## Run it locally
 
@@ -46,7 +49,9 @@ submodule's commit (`git -C mobius pull origin master && nix flake update mobius
 takes a picture in headless Chromium on the real GPU (`NOWEBGPU=1`: the
 WebGL2 fallback, `PHYSICS=cpu`: the CPU's physics), to set beside Saddle's
 `--view-save`. `node tools/page-shot.mjs URL OUT.png [SECONDS] [WxH]` takes
-the whole page (UI and canvas) through DevTools. `?flip=SECONDS` switches
+the whole page (UI and canvas) through DevTools, printing its console
+(`--no-jspi`: as a browser without JSPI). `?nojspi=1` loads the build
+without JSPI anywhere. `?flip=SECONDS` switches
 the physics there and back.
 
 ## Layout

@@ -1,12 +1,14 @@
 // A picture of the whole page (the UI and the canvas, as composed), from
 // headless Chromium driven through its DevTools protocol:
 //
-//   node tools/page-shot.mjs URL OUT.png [SECONDS] [WxH] [--no-webgpu] [--click=SELECTOR ...]
+//   node tools/page-shot.mjs URL OUT.png [SECONDS] [WxH] [--no-webgpu] [--no-jspi] [--click=SELECTOR ...]
 //
 // The page opened, SECONDS (default 8) of real time waited (the canvas
 // drawing as it would), each --click=SELECTOR clicked in turn (a second
 // apart), then captured. Chromium gets the real GPU through Vulkan, unless
-// --no-webgpu (as it comes on Linux). Inside nix develop.
+// --no-webgpu (as it comes on Linux). --no-jspi: the page without JSPI
+// (WebAssembly.Suspending gone, as in Safari and every browser on iOS).
+// The page's console and its uncaught errors are printed. Inside nix develop.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -38,11 +40,15 @@ const waiting = new Map();
 socket.addEventListener('message', e => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result); waiting.delete(m.id); }
+    if (m.method === 'Runtime.exceptionThrown') console.log('error:', m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     if (m.method === 'Runtime.consoleAPICalled') console.log('console:', m.params.args.map(a => a.value).join(' '));
 });
 const send = (method, params = {}) => new Promise(r => { waiting.set(++id, r); socket.send(JSON.stringify({ id, method, params })); });
 
 await send('Runtime.enable');
+await send('Page.enable');
+if (flags.includes('--no-jspi'))
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'delete WebAssembly.Suspending; delete WebAssembly.promising;' });
 await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url });
 await later(Number(seconds) * 1000);
@@ -55,5 +61,6 @@ fs.writeFileSync(out, Buffer.from(shot.data, 'base64'));
 console.log('Saved', out);
 socket.close();
 chrome.kill();
-fs.rmSync(profile, { recursive: true, force: true });
+await later(500);
+fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
 process.exit(0);

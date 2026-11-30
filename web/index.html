@@ -14,7 +14,8 @@
   The demo's page, in mandel.page's manner: a status bar on top (what runs,
   and the windows' toggles), the canvas under it, floating windows (drag
   them by their header, ─ to close), and the about page (?). ui.js drives
-  it; demo.js is Mobius and the view.
+  it; demo.js is Mobius and the view (ui.js loads it; demo-nojspi.js where
+  the browser has no JSPI).
 -->
 <div id="app">
   <div id="statusBar">
@@ -33,7 +34,7 @@
         <p>A flat 2D world is easy to imagine: things slide about on a plane. Mobius bends the plane. The world is a curved surface, a mesh of triangles, and bodies live <em>in</em> it: they slide over a hump, fall down a wormhole's throat and come out on the sheet beneath, go round a cube's edges, round a sphere.</p>
         <p>Each body is a lattice of particles held together by joins: distances between neighbours, angles between joins. Every frame the world moves in small substeps, and each substep nudges the particles until the joins hold again (position based dynamics). Bodies collide, bounce off walls, and break when a join is stretched or bent too far; a break costs energy, and the body falls into pieces.</p>
         <p>Straight lines on a curved surface are geodesics, so a particle moving across a triangle's edge is carried into the next triangle's flat chart, turned and shifted as the surface bends. Two particles in different triangles find the way between them by unfolding the triangles in between flat.</p>
-        <p>All of it runs here, on your machine: on the GPU through WebGPU, every substep in compute shaders and the bodies drawn straight from the GPU's memory; or on the CPU, compiled to WebAssembly and spread over your cores. The switch in the status bar moves a running world between the two. Without WebGPU (Firefox and Chromium on Linux, for now) it runs on the CPU and draws with WebGL2.</p>
+        <p>All of it runs here, on your machine: on the GPU through WebGPU, every substep in compute shaders and the bodies drawn straight from the GPU's memory; or on the CPU, compiled to WebAssembly and spread over your cores. The switch in the status bar moves a running world between the two. Without WebGPU (Firefox and Chromium on Linux, and phones, for now) it runs on the CPU and draws with WebGL2.</p>
         <p>Drag to turn the camera, right drag to move it, scroll to zoom. G shows the mesh, Space pauses, P switches the physics.</p>
         <p>The library is <a href="https://github.com/GerhardMe/mobius">Mobius</a> (C++, MIT), this page is <a href="https://github.com/GerhardMe/mobius-demo">mobius-demo</a>; both came out of the game Displaced.</p>
         <p class="me">- written &amp; built by Gerhard -</p>
@@ -57,6 +58,5 @@
 </div>
 
 <script src="ui.js"></script>
-<script src="demo.js"></script>
 </body>
 </html>
