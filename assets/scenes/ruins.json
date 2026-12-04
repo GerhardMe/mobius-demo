@@ -1,0 +1,272 @@
+{
+  "surface": "hump.obj",
+  "scale": 1.0,
+  "map": [
+    1600,
+    800
+  ],
+  "duration": 8,
+  "moments": [
+    0,
+    8
+  ],
+  "objects": [
+    {
+      "file": "ruin.svg",
+      "place": [
+        120,
+        120
+      ],
+      "rotation": 0.0,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        260,
+        120
+      ],
+      "rotation": 0.6,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        400,
+        120
+      ],
+      "rotation": 1.2,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        540,
+        120
+      ],
+      "rotation": 1.8,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        680,
+        120
+      ],
+      "rotation": 2.4,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        120,
+        260
+      ],
+      "rotation": 3.0,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        260,
+        260
+      ],
+      "rotation": 3.6,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        400,
+        260
+      ],
+      "rotation": 4.2,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        540,
+        260
+      ],
+      "rotation": 4.8,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        680,
+        260
+      ],
+      "rotation": 5.4,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        120,
+        400
+      ],
+      "rotation": 6.0,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        260,
+        400
+      ],
+      "rotation": 6.6,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        400,
+        400
+      ],
+      "rotation": 7.2,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        560,
+        465
+      ],
+      "rotation": 7.8,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        680,
+        400
+      ],
+      "rotation": 8.4,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        120,
+        540
+      ],
+      "rotation": 9.0,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        260,
+        540
+      ],
+      "rotation": 9.6,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        400,
+        540
+      ],
+      "rotation": 10.2,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        540,
+        540
+      ],
+      "rotation": 10.8,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        680,
+        540
+      ],
+      "rotation": 11.4,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        120,
+        680
+      ],
+      "rotation": 12.0,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        260,
+        680
+      ],
+      "rotation": 12.6,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        400,
+        680
+      ],
+      "rotation": 13.2,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        540,
+        680
+      ],
+      "rotation": 13.8,
+      "scale": 0.35
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        680,
+        680
+      ],
+      "rotation": 14.4,
+      "scale": 0.35
+    },
+    {
+      "file": "cow_shrine.svg",
+      "place": [
+        1000,
+        300
+      ],
+      "rotation": 0.0,
+      "scale": 0.6
+    },
+    {
+      "file": "ruin.svg",
+      "place": [
+        1300,
+        550
+      ],
+      "rotation": 0.5,
+      "scale": 0.6
+    }
+  ],
+  "bodies": [
+    {
+      "name": "crate",
+      "file": "crate.svg",
+      "spacing": 4,
+      "place": [
+        1450,
+        200
+      ],
+      "rotation": 0.3,
+      "speed": 20,
+      "material": "rigid"
+    }
+  ]
+}

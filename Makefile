@@ -4,10 +4,12 @@
 #                         demo-nojspi.*, the same for browsers without JSPI)
 #   make serve            the site on http://localhost:8000/ (reloads itself on each build)
 #   make MOBIUS=../mobius the same against a Mobius checkout beside this one
+#   make cache            the scenes' objects laid out anew into cache/ (natively:
+#                         $(MOBIUS)/mobius-check, built in that checkout's nix develop)
 #
 # Mobius (a submodule, mobius/) is built for the web by its own Makefile
 # (libmobius-wasm.a); the demo is compiled with the same flags and linked
-# with it, Mobius's assets packed in.
+# with it, the demo's scenes (assets/) and their laid objects (cache/) packed in.
 
 MOBIUS ?= mobius
 SITE := build/site
@@ -27,11 +29,12 @@ LINK := -O2 -pthread -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency -sALLOW_M
 SRCS := $(wildcard src/*.cpp)
 OBJS := $(SRCS:src/%.cpp=build/obj/%.o)
 LIB := $(MOBIUS)/libmobius-wasm.a
-# The scenes' laid shapes, where a native run of Mobius left them (laying the
-# wormhole's takes ~23 s natively, far longer here: packed in, it is read).
-CACHE := $(if $(wildcard $(MOBIUS)/.cache/*.laid),--preload-file $(MOBIUS)/.cache@/.cache)
+# The scenes' laid objects, laid natively (make cache): laying wormhole's
+# takes ~10 s natively and longer in the browser, so it is packed in and read.
+SCENES := $(wildcard assets/scenes/*.json)
+ASSETS := $(shell find assets -type f) $(wildcard cache/*.laid)
 
-.PHONY: all serve clean mobius
+.PHONY: all serve clean mobius cache
 
 WEB := $(wildcard web/*)
 
@@ -46,16 +49,23 @@ build/obj/%.o: src/%.cpp $(wildcard src/*.hpp) $(shell find $(MOBIUS)/src -name 
 	@mkdir -p $(dir $@)
 	$(EMXX) $(FLAGS) $(INCLUDES) -c $< -o $@
 
-$(SITE)/demo.js $(SITE)/demo-nojspi.js: $(SITE)/%.js: $(OBJS) $(LIB) Makefile
+$(SITE)/demo.js $(SITE)/demo-nojspi.js: $(SITE)/%.js: $(OBJS) $(LIB) $(ASSETS) Makefile
 	@mkdir -p $(SITE)
 	$(EMXX) $(OBJS) $(LIB) -o $@ $(LINK) $(if $(findstring nojspi,$*),$(NOJSPI),$(JSPI)) \
-		--preload-file $(MOBIUS)/assets@/assets $(CACHE)
+		--preload-file assets@/assets --preload-file cache@/.cache
 	date +%s%N > $(SITE)/version.txt
 
 $(SITE)/%: web/%
 	@mkdir -p $(SITE)
 	cp $< $@
 	date +%s%N > $(SITE)/version.txt
+
+# Each scene run once by Mobius's check (natively), which lays its objects
+# into .cache/ (or finds them there); kept in cache/.
+cache:
+	@mkdir -p cache .cache
+	for s in $(SCENES); do $(MOBIUS)/mobius-check $$s /dev/null > /dev/null || exit 1; done
+	cp .cache/*.laid cache/
 
 serve: all
 	node tools/serve.mjs $(SITE) 8000

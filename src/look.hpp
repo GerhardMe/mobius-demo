@@ -5,8 +5,9 @@
 // The look: Saddle's numbers (its src/view/map_view.cpp), the same, so the
 // demo draws the surface and the bodies as Saddle did. The camera's field
 // of view, distance and turning; the background, the surface's two sides
-// and their light, the mesh's edges and the level's edge; the bodies'
-// colours, halos, joins, cores, lift and stress.
+// and their light, the mesh's edges and the level's edge; the laid
+// objects' fill and outline; the bodies' colours, halos, joins, cores, lift
+// and stress.
 // ---------------------------------------------------------------------------
 namespace look
 {
@@ -20,7 +21,11 @@ inline constexpr Rgba SURFACE_INSIDE = {96, 70, 82, 255};
 inline constexpr float SURFACE_AMBIENT = 0.3f;
 inline constexpr Rgba SURFACE_EDGE = {200, 225, 215, 64};
 inline constexpr Rgba LEVEL_EDGE = {205, 215, 235, 255};
-inline constexpr float LINE_THIN = 1.0f, LINE_THICK = 3.0f;
+inline constexpr float LINE_THIN = 1.0f, LINE_NORMAL = 2.0f, LINE_THICK = 3.0f;
+// The laid objects (Displaced's MapFill): each lit as the surface under it,
+// filled FILL_SHADE as bright as its colour, outlined (LINE_NORMAL pixels
+// in from its edge) OUTLINE_SHADE as bright.
+inline constexpr float FILL_SHADE = 0.6f, OUTLINE_SHADE = 1.4f;
 inline constexpr int SUPERSAMPLE = 2;
 inline constexpr float LIFT = 1e-3f;
 inline constexpr Rgba BODY_PALETTE[] = {{255, 214, 90, 255},  {120, 220, 255, 255}, {255, 130, 170, 255},

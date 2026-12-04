@@ -8,8 +8,11 @@ drawn as [Saddle](https://github.com/GerhardMe/saddle) drew them.
 
 - **WebGPU** where the browser has it: the physics steps on the GPU and the
   bodies are drawn straight from its buffers (nothing read back). A button
-  (or P) switches the physics to the CPU and back while it runs.
-- **WebGL2** where it does not (Firefox and Chromium on Linux, for now),
+  (or P) switches the physics to the CPU and back while it runs; until
+  then the page picks the faster for each scene (measured).
+- **WebGL2** where it does not (Firefox and Chromium on Linux, for now;
+  Firefox on Linux even with WebGPU on, as its WebGPU canvas flickers:
+  `?webgpu=1` tries it),
   or where the browser cannot wait for the GPU (no JSPI: Safari, so every
   browser on iOS; ui.js then loads `demo-nojspi.js`, the same objects
   linked without JSPI): the physics on the CPU (threaded WebAssembly, or
@@ -25,7 +28,7 @@ make serve          # http://localhost:8000/ (reloads itself on each build)
 ```
 
 The Scene window (the status bar's Scene) picks a scene, restarts, pauses;
-the status bar switches the physics; ? says what it is. Drag turns the
+the status bar switches the physics. Drag turns the
 camera, right drag moves it, the wheel zooms; G the mesh, R the camera back,
 Space pause, P GPU or CPU. `?scene=NAME` and `?physics=cpu` start there.
 
@@ -63,6 +66,8 @@ the physics there and back.
 | `src/view.cpp`, `src/view_gl.cpp` | the map drawn as Saddle draws it, on WebGPU and WebGL2 |
 | `src/look.hpp` | Saddle's numbers for the look |
 | `web/` | the page (`index.html`, `style.css`, `ui.js`) and its icons |
+| `assets/` | the scenes, their surface and drawings (Mobius ships none) |
+| `cache/` | the scenes' objects laid out (`make cache` after changing a scene: natively, by Mobius's mobius-check) |
 | `scripts/server/` | the VPS's hook and unit |
 | `tools/` | the server and the picture script |
 

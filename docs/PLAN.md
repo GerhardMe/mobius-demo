@@ -73,6 +73,56 @@ before main. Reproduced in Chromium with WebAssembly.Suspending removed
   step, on the CPU 4.5–5.5 ms; all scenes are vsync-bound at 60 fps, so a
   bigger scene is needed to compare.
 
+## Flicker, loading, the physics chosen (2026-12-04)
+
+- Firefox (158, Linux) flashed the canvas black for a frame or a few, 1–2.5%
+  of frames. Reproduced headless: sway (headless backend, drawn on the
+  Intel GPU), Firefox driven by sway's pointer, recorded by wf-recorder,
+  each frame's brightness measured (ffmpeg signalstats). Firefox's own
+  bug: it hands WebGPU's frames to its compositor as dma-bufs, now and then
+  shown before they are drawn. `dom.webgpu.allow-present-without-readback`
+  false: 0 of 1422; a 20-line WebGPU page with a translucent box over it
+  flashes too; Chromium on the same screen, same page: 0 of 1733. (Xvfb
+  will not do: software compositing refuses the dma-buf, always black.)
+  So Firefox on Linux is given WebGL2 and the CPU (`?webgpu=1`: WebGPU
+  anyway), the status bar saying why.
+- A loading bar over the canvas: the data's download as it comes (6.3 MB:
+  Emscripten's setStatus), then what main does (finding the GPU, the
+  shaders, loading the scene, its physics, placing the bodies), a scene
+  picked in the window likewise. While the page is blocked (laying out
+  wormhole's shapes) nothing moves.
+- The physics where it is faster: the GPU first; after two seconds a
+  second measured, and if short of the display's rate (measured while the
+  page loads) the CPU tried as long, the faster by a tenth kept; per
+  scene; off once switched by hand or `?physics=`; the status bar says
+  what it chose and the numbers.
+- Found: the submodule and the Nix build have no laid-shape cache
+  (`.cache/wormhole.json.laid`, ignored in Mobius), so wormhole lays its
+  shapes in the browser: 10.5 s here, the page frozen.
+
+## The demo's own scenes; the ruins (2026-12-04)
+
+- Mobius is an engine with no content now (its plan, 7): the scenes, the
+  surface (hump.obj) and the drawings are the demo's (`assets/`), and
+  their objects laid out once, natively (`make cache`: Mobius's
+  mobius-check runs each scene), kept in `cache/` and packed in, so the
+  browser reads them (wormhole: 10.5 s of laying gone). The page's data
+  4.1 MB (was 6.3: only the surface the scenes use).
+- `ruins`: 25 ruins over flat ground, the hump and the throat, to look for
+  the warping seen in Saddle. Measured (each pair of an object's corners,
+  3D against drawn): flat ground under 0.05%, over the hump and round the
+  throat 1–3% (a flat drawing cannot lie on a curve unstretched), cut
+  where one runs off the sheet's edge. The corners are true; the view did
+  not draw laid objects at all until now.
+- The laid objects drawn (they were not): Saddle's two passes (which
+  piece covers each sample; then fill or outline, lit) on WebGPU (WGSL,
+  the pieces in storage buffers) and WebGL2 (GLSL ES, a data texture).
+  Beside Saddle's --view-save of wormhole: the same look. WebGPU against
+  WebGL2: 51 of 1.26 M pixels differ (ruins), 32 (wormhole).
+- Found with it, in Mobius: `fillRegion` filled some outlines wrongly on
+  flat ground (a ruin's wall drawn as a spike; in wormhole slivers 25
+  units past a wall). Fixed there (its plan, 7); the cache laid anew.
+
 ## Next
 
 - Phones: touch (orbit, pinch zoom: the canvas takes mouse events only), the

@@ -7,11 +7,14 @@
 // View — the map drawn as Saddle draws it (its MapView and GlMap, the look
 // from the same constants), on WebGPU: the surface lit by how squarely each
 // corner faces the eye (its outside and inside in two colours, an ambient
-// floor), in debug its mesh's edges (from each triangle's corner weights,
+// floor), the laid objects on it (each sample's piece looked up on its
+// triangle, then filled or outlined by its neighbours: GlMap's passes), in
+// debug its mesh's edges (from each triangle's corner weights,
 // smooth), the level's edge as a ribbon, and the bodies as the physics drew
 // them on the GPU (halos, joins, cores: GpuPhysics::drawBodies), never
-// read back; with the physics on the CPU, the same made there (meshBodies). Drawn SUPERSAMPLE times the canvas's width and height, each
-// block of samples averaged into a pixel.
+// read back; with the physics on the CPU, the same made there (meshBodies).
+// Drawn SUPERSAMPLE times the canvas's width and height, each block of
+// samples averaged into a pixel.
 //
 // The camera orbits the surface's middle (moved by pan), from far enough to
 // see it all at zoom 1, `tilt` above the horizontal, turned `turn` about +Y.
@@ -28,8 +31,9 @@ public:
     // The same on WebGL2 (the canvas's context current).
     bool initGl();
     // The surface to draw (its corners' normals, its open edges, the sphere
-    // round it); the first one frames the camera.
-    void setSurface(const mobius::Surface &surface);
+    // round it) and the objects laid on it (their pieces by triangle, their
+    // colours); the first one frames the camera.
+    void setSurface(const mobius::Surface &surface, const mobius::LaidShapes &laid);
     // The frame into target (w × h pixels): the surface, its edge, and the
     // bodies (on the GPU's physics: drawn there).
     void draw(WGPUTextureView target, int w, int h, mobius::GpuPhysics &gpu, const mobius::ParticleWorld &world,
@@ -58,25 +62,31 @@ private:
     };
     WGPUDevice device = nullptr;
     WGPUQueue queue = nullptr;
-    WGPURenderPipeline surfacePipeline = nullptr, wirePipeline = nullptr, flatPipeline = nullptr,
-                       presentPipeline = nullptr;
-    WGPUBindGroupLayout presentLayout = nullptr;
+    WGPURenderPipeline surfacePipeline = nullptr, wirePipeline = nullptr, resolvePipeline = nullptr,
+                       flatPipeline = nullptr, presentPipeline = nullptr;
+    WGPUBindGroupLayout presentLayout = nullptr, piecesLayout = nullptr, resolveLayout = nullptr;
     WGPUBuffer uniforms = nullptr, surfaceBuffer = nullptr, edgeBuffer = nullptr, meshBuffer = nullptr;
+    WGPUBuffer piecesBuffer = nullptr, paletteBuffer = nullptr;
     size_t edgeCapacity = 0, meshCapacity = 0;
     std::vector<mobius::BodyVertex> mesh; // the bodies made on the CPU (its physics')
-    WGPUBindGroup uniformGroup = nullptr, presentGroup = nullptr;
-    WGPUTexture colour = nullptr, depth = nullptr;
+    WGPUBindGroup uniformGroup = nullptr, presentGroup = nullptr, piecesGroup = nullptr, resolveGroup = nullptr;
+    WGPUTexture scene = nullptr, colour = nullptr, depth = nullptr; // scene: the surface pass's samples
     int targetW = 0, targetH = 0;
     uint32_t surfaceVertices = 0;
 
     // WebGL2's: the programs, the surface's buffer, the frame's triangles'
-    // buffer, the supersampled picture.
+    // buffer, the laid pieces and their colours, the surface pass's samples
+    // and the supersampled picture (one depth between them).
     bool onGl = false;
-    unsigned glSurface = 0, glWire = 0, glFlat = 0, glPresent = 0;
+    unsigned glSurface = 0, glWire = 0, glResolve = 0, glFlat = 0, glPresent = 0;
     unsigned glSurfaceVao = 0, glSurfaceVbo = 0, glFlatVao = 0, glFlatVbo = 0, glEmptyVao = 0;
-    unsigned glFbo = 0, glColour = 0, glDepth = 0;
+    unsigned glLaid = 0, glPalette = 0;
+    unsigned glSceneFbo = 0, glScene = 0, glFbo = 0, glColour = 0, glDepth = 0;
     int glTargetW = 0, glTargetH = 0;
-    std::vector<float> surfaceData; // per corner: position, normal
+    std::vector<float> surfaceData; // per corner: position, normal, its triangle's first and end piece
+    // The laid pieces, two vec4s each (corners a, b; c and its shape), and
+    // per shape its colour (RGBA, 0 to 1; shape 0 none).
+    std::vector<float> pieceData, paletteData;
 
     std::vector<glm::vec3> positions;
     std::vector<std::array<int, 2>> openEdges;
@@ -93,6 +103,7 @@ private:
     void edgeTriangles(std::vector<Vertex> &out) const;
     void uploadSurface();
     void uploadSurfaceGl();
+    void makeResolveGroup();
     void makeTargets(int w, int h);
     void ribbon(std::vector<Vertex> &out, glm::vec3 a, glm::vec3 b, mobius::Rgba colour, float pixels) const;
 };
