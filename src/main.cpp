@@ -13,7 +13,7 @@
 using namespace mobius;
 
 // ---------------------------------------------------------------------------
-// The demo: a scene (?scene=NAME at first, from Mobius's assets; break by default)
+// The demo: a scene (?scene=NAME at first, from assets/scenes; break by default)
 // stepped on the GPU through the browser's WebGPU and drawn as Saddle draws
 // it (View), on the page's canvas, a frame each time the browser paints.
 // Drag turns the camera (left or middle button), right drag moves it, the
@@ -75,6 +75,13 @@ void say(const std::string &line)
 {
     printf("%s\n", line.c_str());
     EM_ASM({ if (window.mobiusSay) window.mobiusSay(UTF8ToString($0)); }, line.c_str());
+}
+
+// What the demo is doing while it starts or loads a scene, on the page's
+// loading bar ("" hides it).
+void loading(const std::string &what)
+{
+    EM_ASM({ if (window.mobiusLoading) window.mobiusLoading(UTF8ToString($0)); }, what.c_str());
 }
 
 struct Answer
@@ -261,10 +268,12 @@ bool frame(double now, void *)
 // main or a JSPI export only.
 bool loadScene(const std::string &name, bool onGpu)
 {
+    loading("loading " + name);
     auto scene = std::make_unique<Scene>();
     const std::string path = "assets/scenes/" + name + ".json";
     if (!scene->load(path, "assets/surfaces"))
     {
+        loading("");
         say("Could not load " + path);
         return false;
     }
@@ -278,8 +287,10 @@ bool loadScene(const std::string &name, bool onGpu)
     {
         demo.gpu = std::make_unique<GpuPhysics>();
         auto device = std::make_unique<WebGpuDevice>(demo.instance, demo.device);
+        loading("starting the physics");
         if (!device->init() || !demo.gpu->start(std::move(device), *demo.scene->space))
         {
+            loading("");
             say("The physics could not start on this GPU");
             return false;
         }
@@ -287,8 +298,9 @@ bool loadScene(const std::string &name, bool onGpu)
         if (onGpu)
             demo.world->gpu = demo.gpu.get();
     }
+    loading("placing the bodies");
     demo.made = demo.scene->populate(*demo.world);
-    demo.view.setSurface(demo.scene->surface);
+    demo.view.setSurface(demo.scene->surface, demo.scene->laid);
     demo.frames = 0;
     demo.stepMs = 0.0;
     EM_ASM({ if (window.mobiusScene) window.mobiusScene(UTF8ToString($0), $1, $2, UTF8ToString($3)); }, name.c_str(),
@@ -390,23 +402,36 @@ int main()
     // WebGPU where the browser has it (an adapter) and can wait for it
     // (JSPI: demo-nojspi.js, for the browsers without, never waits), else
     // WebGL2 and the CPU.
+    // Not in Firefox on Linux (?webgpu=1: anyway): its WebGPU canvas flashes
+    // black now and then (the frame shared with the compositor as a dma-buf
+    // shown before it is drawn; docs/PLAN.md).
     const bool hasWebGpu = EM_ASM_INT({ return navigator.gpu ? 1 : 0; });
     const bool canWait = EM_ASM_INT({ return typeof WebAssembly.Suspending == 'function' ? 1 : 0; });
-    if (!hasWebGpu || !canWait || !openGpu())
+    const bool flickers = param("webgpu", "0") != "1" &&
+                          EM_ASM_INT({ return /Firefox/.test(navigator.userAgent) && /Linux/.test(navigator.userAgent) ? 1 : 0; });
+    loading("finding the GPU");
+    if (!hasWebGpu || !canWait || flickers || !openGpu())
     {
         if (!openGl())
         {
+            loading("");
             say("This browser has neither WebGPU nor WebGL2");
             return 1;
         }
         demo.onGl = true;
-        EM_ASM({ window.mobiusNoGpu = true; });
-        say(hasWebGpu && !canWait ? "No JSPI here (WebGPU cannot be waited for): the physics on the CPU, drawn with WebGL2"
-                                  : "No WebGPU here: the physics on the CPU, drawn with WebGL2");
+        // Why, for the page's status bar.
+        const char *why = !hasWebGpu ? "no WebGPU here"
+                          : !canWait ? "no JSPI here (WebGPU cannot be waited for)"
+                          : flickers ? "Firefox's WebGPU flickers on Linux"
+                                     : "no WebGPU adapter here";
+        EM_ASM({ window.mobiusNoGpu = UTF8ToString($0); }, why);
+        say(std::string(why) + ": the physics on the CPU, drawn with WebGL2");
     }
     demo.pool = std::make_unique<ThreadPool>();
+    loading("compiling the shaders");
     if (demo.onGl ? !demo.view.initGl() : !demo.view.init(demo.device, demo.format))
     {
+        loading("");
         say("The view could not start here");
         return 1;
     }

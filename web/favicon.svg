@@ -1,34 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- A Mobius strip seen from above: one band in a loop with a single
-       half-twist at the right, where it turns edge-on (the notch) and its
-       plum underside becomes its slate top. A gold particle rides on it. -->
-  <defs>
-    <linearGradient id="back" gradientUnits="userSpaceOnUse" x1="0" y1="12" x2="0" y2="52">
-      <stop offset=".3" stop-color="#6b4c5a"/>
-      <stop offset=".85" stop-color="#7183aa"/>
-    </linearGradient>
-    <linearGradient id="front" gradientUnits="userSpaceOnUse" x1="16" y1="0" x2="44" y2="0">
-      <stop offset="0" stop-color="#7889b0" stop-opacity="0"/>
-      <stop offset="1" stop-color="#7889b0"/>
-    </linearGradient>
-    <radialGradient id="halo">
-      <stop offset=".3" stop-color="#ffd65a" stop-opacity=".7"/>
-      <stop offset="1" stop-color="#ffd65a" stop-opacity="0"/>
-    </radialGradient>
-    <path id="o" d="M4.4 32C4.4 20.2 17.2 11.8 32 11.8C42.6 11.8 52.1 14.4 55.3 19.4C57.4 22.8 54.3 26.1 56.4 29.5C59.6 32.8 60.6 36.2 60.6 39.6C60.6 47.1 49 52.2 35.2 52.2C17.2 52.2 4.4 43.8 4.4 32Z"/>
-    <path id="h" d="M21.4 32C21.4 27.8 25.6 25.3 30.9 25.3C38.4 25.3 46.8 27 52.1 30.3C45.8 36.2 39.4 39.6 33.1 39.6C26.7 39.6 21.4 36.2 21.4 32Z"/>
-  </defs>
-  <rect width="64" height="64" rx="14" fill="#14141e"/>
-  <!-- the band: plum behind, fading to slate in front -->
-  <path fill="url(#back)" fill-rule="evenodd" d="M4.4 32C4.4 20.2 17.2 11.8 32 11.8C42.6 11.8 52.1 14.4 55.3 19.4C57.4 22.8 54.3 26.1 56.4 29.5C59.6 32.8 60.6 36.2 60.6 39.6C60.6 47.1 49 52.2 35.2 52.2C17.2 52.2 4.4 43.8 4.4 32ZM21.4 32C21.4 27.8 25.6 25.3 30.9 25.3C38.4 25.3 46.8 27 52.1 30.3C45.8 36.2 39.4 39.6 33.1 39.6C26.7 39.6 21.4 36.2 21.4 32Z"/>
-  <!-- past the twist the top face shows: slate, sharp at the twist -->
-  <path fill="url(#front)" d="M52.1 30.3L56.4 29.5C59.6 32.8 60.6 36.2 60.6 39.6C60.6 47.1 49 52.2 35.2 52.2C25.6 52.2 17.2 49.6 10.8 44.6L22.5 35.4C24.6 37.9 28.8 39.6 33.1 39.6C39.4 39.6 45.8 36.2 52.1 30.3Z"/>
-  <!-- its one edge, and the edge-on line at the twist -->
-  <g fill="none" stroke="#cdd7eb" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
-    <use href="#o"/>
-    <use href="#h"/>
-    <path d="M52.1 30.3L56.4 29.5"/>
+  <!-- A Mobius strip laid flat: one gold band in a figure eight, crossing
+       over itself once (a gap cut in the band beneath). Its two faces in
+       two tones: the band turns over at the crossing, from the gold face to
+       the dark one. No background: the tab's shows through. -->
+  <mask id="gap">
+    <rect width="64" height="64" fill="#fff"/>
+    <path fill="none" stroke="#000" stroke-width="18" d="M40.7 42.7C37.6 40.6 34.5 37 32 32C29.5 27 26.4 23.4 23.3 21.3"/>
+  </mask>
+  <g fill="none" stroke-width="9">
+    <g mask="url(#gap)">
+      <path stroke="#b07c1c" d="M32 32C23 14 7 15 7 32C7 49 23 50 32 32"/>
+      <path stroke="#ffd65a" d="M32 32C41 14 57 15 57 32C57 49 41 50 32 32"/>
+    </g>
+    <!-- the band going over the gap -->
+    <path stroke="#ffd65a" d="M47.9 45.1C42.8 45.2 36.5 41 32 32"/>
+    <path stroke="#b07c1c" d="M32 32C27.5 23 21.2 18.8 16.1 18.9"/>
   </g>
-  <circle cx="40.5" cy="45.9" r="6" fill="url(#halo)"/>
-  <circle cx="40.5" cy="45.9" r="2.8" fill="#fff2bf"/>
 </svg>

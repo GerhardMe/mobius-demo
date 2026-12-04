@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
+#include <vector>
 
 using namespace mobius;
 using namespace look;
@@ -12,44 +14,88 @@ using namespace look;
 // The view on WebGL2, where the browser has no WebGPU: Saddle's GlMap (its
 // OpenGL 3.3 shaders, in GLSL ES 3.00), the bodies made on the CPU
 // (meshBodies) as the physics runs there. The same passes as on WebGPU:
-// the surface (lit per corner), in debug its edges, the frame's triangles
-// (the level's edge, the bodies), into a picture SUPERSAMPLE times the
-// canvas, then averaged onto it.
+// the surface (lit per corner; each sample its colour or its laid shape),
+// resolved over the background (the laid shapes filled or outlined), in
+// debug its edges, the frame's triangles (the level's edge, the bodies),
+// into a picture SUPERSAMPLE times the canvas, then averaged onto it.
 // ---------------------------------------------------------------------------
 namespace
 {
+// The laid pieces' texture's width (texels; rows as many as they need).
+constexpr int DATA_WIDTH = 1024;
+
+// The surface's corners (GlMap's SURFACE_VS): lit, their place in the
+// triangle, their triangle's laid pieces' first and end.
 const char *SURFACE_VS = R"(#version 300 es
 layout(location = 0) in vec3 pos;
 layout(location = 1) in vec3 normal;
+layout(location = 2) in vec2 laid;
 uniform mat4 uMvp;
 uniform vec3 uEye, uOutside, uInside;
 uniform float uAmbient;
 invariant gl_Position;
 out vec3 vColour;
+out float vLight;
 out vec2 vWeights;
+flat out ivec2 vLaid;
 void main()
 {
     gl_Position = uMvp * vec4(pos, 1.0);
     vec3 toEye = uEye - pos;
     float len = length(toEye);
     float facing = len > 0.0 ? dot(normal, toEye / len) : 0.0;
-    float light = uAmbient + (1.0 - uAmbient) * abs(facing);
-    vColour = min((facing >= 0.0 ? uOutside : uInside) * light, vec3(1.0));
+    vLight = uAmbient + (1.0 - uAmbient) * abs(facing);
+    vColour = min((facing >= 0.0 ? uOutside : uInside) * vLight, vec3(1.0));
     int k = gl_VertexID % 3;
     vWeights = k == 1 ? vec2(1.0, 0.0) : k == 2 ? vec2(0.0, 1.0) : vec2(0.0);
+    vLaid = ivec2(laid + 0.5);
 })";
 
+// The surface pass (GlMap's SURFACE_FS): which laid piece covers the
+// sample (MapView's inPiece, the point pulled onto the triangle first):
+// its shape's number in r, g and the light in b, alpha 0.5; else the lit
+// colour, alpha 1.
 const char *SURFACE_FS = R"(#version 300 es
 precision highp float;
+precision highp int;
 in vec3 vColour;
+in float vLight;
 in vec2 vWeights;
+flat in ivec2 vLaid;
+uniform highp sampler2D uLaid;
 out vec4 fragColor;
-void main() { fragColor = vec4(vColour, 1.0); })";
+const int DATA_WIDTH = 1024;
+vec4 fetchLaid(int i) { return texelFetch(uLaid, ivec2(i % DATA_WIDTH, i / DATA_WIDTH), 0); }
+float side(vec2 a, vec2 b, vec2 q) { return (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x); }
+void main()
+{
+    int shape = 0;
+    if (vLaid.y > vLaid.x)
+    {
+        vec2 w = max(vWeights, vec2(0.0));
+        if (w.x + w.y > 1.0)
+            w /= w.x + w.y;
+        for (int p = vLaid.x; p < vLaid.y; p++)
+        {
+            vec4 ab = fetchLaid(2 * p), c = fetchLaid(2 * p + 1);
+            float d1 = side(ab.xy, ab.zw, w), d2 = side(ab.zw, c.xy, w), d3 = side(c.xy, ab.xy, w);
+            const float SLACK = 1e-7;
+            if ((d1 >= -SLACK && d2 >= -SLACK && d3 >= -SLACK) || (d1 <= SLACK && d2 <= SLACK && d3 <= SLACK))
+                shape = int(c.z + 0.5);
+        }
+    }
+    if (shape > 0)
+        fragColor = vec4(float(shape & 255) / 255.0, float(shape >> 8) / 255.0, clamp(vLight, 0.0, 1.0), 0.5);
+    else
+        fragColor = vec4(vColour, 1.0);
+})";
 
 const char *WIRE_FS = R"(#version 300 es
 precision highp float;
 in vec3 vColour;
+in float vLight;
 in vec2 vWeights;
+flat in ivec2 vLaid;
 uniform vec4 uWire;
 uniform float uWireHalf;
 out vec4 fragColor;
@@ -79,6 +125,45 @@ precision highp float;
 in vec4 vColour;
 out vec4 fragColor;
 void main() { fragColor = vColour; })";
+
+// The resolve pass (GlMap's RESOLVE_FS, MapView::paintLaid): nothing drawn
+// left alone (the background), the plain surface as it is, a laid shape's
+// sample its fill, or its outline where a sample within the band shows no
+// shape, or within half of it another; lit as the surface there.
+const char *RESOLVE_FS = R"(#version 300 es
+precision highp float;
+precision highp int;
+uniform highp sampler2D uScene, uPalette;
+uniform float uFillShade, uOutlineShade;
+uniform int uBand;
+out vec4 fragColor;
+int shapeOf(vec4 t) { return t.a > 0.25 && t.a < 0.75 ? int(t.r * 255.0 + 0.5) + 256 * int(t.g * 255.0 + 0.5) : 0; }
+void main()
+{
+    ivec2 p = ivec2(gl_FragCoord.xy), size = textureSize(uScene, 0);
+    vec4 t = texelFetch(uScene, p, 0);
+    if (t.a < 0.25)
+        discard;
+    if (t.a > 0.75)
+    {
+        fragColor = vec4(t.rgb, 1.0);
+        return;
+    }
+    int shape = shapeOf(t);
+    bool edge = false;
+    for (int dy = -uBand; dy <= uBand && !edge; dy++)
+        for (int dx = -uBand; dx <= uBand && !edge; dx++)
+        {
+            int d2 = dx * dx + dy * dy;
+            ivec2 q = p + ivec2(dx, dy);
+            if (d2 == 0 || d2 > uBand * uBand || q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y)
+                continue;
+            int other = shapeOf(texelFetch(uScene, q, 0));
+            edge = other == 0 || (other != shape && 4 * d2 <= uBand * uBand);
+        }
+    vec3 c = texelFetch(uPalette, ivec2(shape, 0), 0).rgb;
+    fragColor = vec4(min(c * (edge ? uOutlineShade : uFillShade) * t.b, vec3(1.0)), 1.0);
+})";
 
 const char *SCREEN_VS = R"(#version 300 es
 void main()
@@ -166,6 +251,18 @@ void colour3(unsigned p, const char *name, Rgba c)
 {
     glUniform3f(glGetUniformLocation(p, name), c.r / 255.0f, c.g / 255.0f, c.b / 255.0f);
 }
+
+// A texture read texel by texel (nearest, clamped), bound to TEXTURE_2D.
+void makeTexture(unsigned &tex)
+{
+    if (!tex)
+        glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+}
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -176,9 +273,10 @@ bool View::initGl()
     onGl = true;
     glSurface = program(SURFACE_VS, SURFACE_FS, "the surface");
     glWire = program(SURFACE_VS, WIRE_FS, "the mesh's edges");
+    glResolve = program(SCREEN_VS, RESOLVE_FS, "the laid shapes");
     glFlat = program(FLAT_VS, FLAT_FS, "the frame's triangles");
     glPresent = program(SCREEN_VS, PRESENT_FS, "the window");
-    if (!glSurface || !glWire || !glFlat || !glPresent)
+    if (!glSurface || !glWire || !glResolve || !glFlat || !glPresent)
         return false;
     glGenVertexArrays(1, &glSurfaceVao);
     glGenVertexArrays(1, &glFlatVao);
@@ -195,6 +293,13 @@ bool View::initGl()
     return glGetError() == GL_NO_ERROR;
 }
 
+// ---------------------------------------------------------------------------
+// uploadSurfaceGl — the surface's corners (position, normal, the triangle's
+// laid pieces' first and end); the pieces in glLaid (two texels a piece:
+// corners a, b; c and its shape; DATA_WIDTH a row) and the shapes' colours
+// in glPalette (texel s shape s's), as GlMap::setSurface. Each at least a
+// texel, so the shaders always read a whole texture.
+// ---------------------------------------------------------------------------
 void View::uploadSurfaceGl()
 {
     glBindVertexArray(glSurfaceVao);
@@ -202,10 +307,25 @@ void View::uploadSurfaceGl()
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(surfaceData.size() * sizeof(float)), surfaceData.data(),
                  GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 24, nullptr);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 32, nullptr);
     glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 24, reinterpret_cast<void *>(12));
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 32, reinterpret_cast<void *>(12));
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 32, reinterpret_cast<void *>(24));
     glBindVertexArray(0);
+
+    const size_t texels = std::max<size_t>(pieceData.size() / 4, 1);
+    const int rows = static_cast<int>((texels + DATA_WIDTH - 1) / DATA_WIDTH);
+    std::vector<float> data(static_cast<size_t>(rows) * DATA_WIDTH * 4, 0.0f);
+    std::copy(pieceData.begin(), pieceData.end(), data.begin());
+    makeTexture(glLaid);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, DATA_WIDTH, rows, 0, GL_RGBA, GL_FLOAT, data.data());
+    std::vector<float> palette = paletteData;
+    if (palette.empty())
+        palette.assign(4, 1.0f);
+    makeTexture(glPalette);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, static_cast<GLsizei>(palette.size() / 4), 1, 0, GL_RGBA, GL_FLOAT,
+                 palette.data());
 }
 
 // ---------------------------------------------------------------------------
@@ -221,19 +341,21 @@ void View::drawGl(int w, int h, const ParticleWorld &world, const ParticleSpace 
         glTargetH = th;
         if (!glFbo)
         {
+            glGenFramebuffers(1, &glSceneFbo);
             glGenFramebuffers(1, &glFbo);
-            glGenTextures(1, &glColour);
             glGenRenderbuffers(1, &glDepth);
         }
-        glBindTexture(GL_TEXTURE_2D, glColour);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tw, th, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glBindRenderbuffer(GL_RENDERBUFFER, glDepth);
         glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, tw, th);
-        glBindFramebuffer(GL_FRAMEBUFFER, glFbo);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, glColour, 0);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, glDepth);
+        // The surface pass's samples and the picture, the one depth between them.
+        for (auto [fbo, tex] : {std::pair<unsigned, unsigned *>{glSceneFbo, &glScene}, {glFbo, &glColour}})
+        {
+            makeTexture(*tex);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tw, th, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, *tex, 0);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, glDepth);
+        }
     }
     cam = makeCamera(tw, th);
     float mvp[16];
@@ -248,9 +370,11 @@ void View::drawGl(int w, int h, const ParticleWorld &world, const ParticleSpace 
         frame[k] = {edge[k].x, edge[k].y, edge[k].z, edge[k].colour};
     std::copy(mesh.begin(), mesh.end(), frame.begin() + static_cast<long>(edge.size()));
 
-    glBindFramebuffer(GL_FRAMEBUFFER, glFbo);
+    // 1. The surface: each sample its lit colour or its laid shape, nothing
+    // (alpha 0) where it is not.
+    glBindFramebuffer(GL_FRAMEBUFFER, glSceneFbo);
     glViewport(0, 0, tw, th);
-    glClearColor(BACKGROUND.r / 255.0f, BACKGROUND.g / 255.0f, BACKGROUND.b / 255.0f, 1.0f);
+    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
     glDepthFunc(GL_LESS);
@@ -265,8 +389,33 @@ void View::drawGl(int w, int h, const ParticleWorld &world, const ParticleSpace 
         glUniform1f(glGetUniformLocation(p, "uAmbient"), SURFACE_AMBIENT);
     };
     surfaceUniforms(glSurface);
+    glUniform1i(glGetUniformLocation(glSurface, "uLaid"), 0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, glLaid);
     glBindVertexArray(glSurfaceVao);
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(surfaceVertices));
+
+    // 2. Resolved over the background, then over it (on the surface's
+    // depths) in debug the mesh's edges, the level's edge, the bodies.
+    glBindFramebuffer(GL_FRAMEBUFFER, glFbo);
+    glClearColor(BACKGROUND.r / 255.0f, BACKGROUND.g / 255.0f, BACKGROUND.b / 255.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glUseProgram(glResolve);
+    glUniform1i(glGetUniformLocation(glResolve, "uScene"), 0);
+    glUniform1i(glGetUniformLocation(glResolve, "uPalette"), 1);
+    glUniform1f(glGetUniformLocation(glResolve, "uFillShade"), FILL_SHADE);
+    glUniform1f(glGetUniformLocation(glResolve, "uOutlineShade"), OUTLINE_SHADE);
+    glUniform1i(glGetUniformLocation(glResolve, "uBand"), static_cast<int>(LINE_NORMAL) * sampling);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, glScene);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, glPalette);
+    glActiveTexture(GL_TEXTURE0);
+    glBindVertexArray(glEmptyVao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glEnable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glDepthFunc(GL_LEQUAL);
@@ -274,6 +423,7 @@ void View::drawGl(int w, int h, const ParticleWorld &world, const ParticleSpace 
     if (debug)
     {
         surfaceUniforms(glWire);
+        glBindVertexArray(glSurfaceVao);
         glUniform4f(glGetUniformLocation(glWire, "uWire"), SURFACE_EDGE.r / 255.0f, SURFACE_EDGE.g / 255.0f,
                     SURFACE_EDGE.b / 255.0f, SURFACE_EDGE.a / 255.0f);
         glUniform1f(glGetUniformLocation(glWire, "uWireHalf"), 0.5f * LINE_THIN * sampling);

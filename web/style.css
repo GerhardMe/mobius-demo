@@ -1,6 +1,6 @@
 /* The page, in mandel.page's manner: black, a thin status bar, floating
    translucent windows with a hairline border in the accent (the bodies'
-   gold), small type; the about page in a book face. */
+   gold), small type. */
 :root {
     --accent: #ffd65a;
     --text: #eee;
@@ -49,6 +49,29 @@ ul { list-style: none; }
 #canvasWrapper { position: relative; flex: 1; overflow: hidden; }
 #canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #canvas:active { cursor: grabbing; }
+
+/* The loading bar over the canvas: how much has come while downloading,
+   else a stripe going across (a transform: it moves while the page is busy). */
+#loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.8em;
+    pointer-events: none;
+    transition: opacity 0.3s;
+}
+#loading.hidden { opacity: 0; }
+#loadingWhat { color: var(--accent); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
+#loadingTrack { position: relative; width: min(260px, 70vw); height: 2px; background: var(--bar-line); overflow: hidden; }
+#loadingBar { position: absolute; inset: 0; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform 0.2s; }
+#loadingTrack.busy #loadingBar { transition: none; transform: scaleX(0.3); animation: across 1.2s ease-in-out infinite; }
+@keyframes across {
+    from { transform: translateX(-30%) scaleX(0.3); }
+    to { transform: translateX(100%) scaleX(0.3); }
+}
 
 /* ---------- windows ---------- */
 
@@ -101,25 +124,6 @@ label { display: flex; align-items: center; gap: 0.6em; cursor: pointer; }
 .btn:hover { color: var(--accent); }
 .btn:active { border-width: 2px; padding: 1px 5px; }
 .btn.on { color: var(--accent); }
-
-/* ---------- about page ---------- */
-
-#info {
-    position: absolute;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.85);
-    overflow-y: auto;
-    z-index: 20;
-    font: 17px/1.7 "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-}
-#info.hidden { display: none; }
-#info .close { position: sticky; top: 0; text-align: right; font: bold 2em sans-serif; padding: 0.2em 0.6em; cursor: pointer; user-select: none; }
-#info .feed { max-width: 760px; margin: auto; padding: 3em 1.2em 10em; }
-#info h1 { font-weight: normal; margin-bottom: 0.8em; color: var(--accent); }
-#info p { margin-bottom: 1em; }
-#info a { color: var(--accent); }
-#info a:hover { text-decoration: underline; }
-#info .me { text-align: center; padding-top: 3em; color: var(--dim); }
 
 /* ---------- small screens ---------- */
 
