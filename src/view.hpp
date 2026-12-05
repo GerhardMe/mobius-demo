@@ -54,6 +54,24 @@ public:
     void focus(glm::vec3 point, float zoomTo);
     bool debug = false;
 
+    // Against the last frame's picture (x, y: the canvas's pixels from its
+    // top left; MapView's): the surface under a pixel (the camera's ray
+    // through it, Surface::pick: the place and its depth; false if none);
+    // the particle nearest the pixel within `reach` pixels (or its dot's
+    // radius, if larger) and not behind the surface there (-1: none); where
+    // a point is on the canvas (false if behind the camera).
+    bool pick(const mobius::Surface &surface, float x, float y, mobius::Surface::Place &at, float &depth) const;
+    int particleAt(const mobius::ParticleWorld &world, const mobius::ParticleSpace &space, float x, float y,
+                   float reach, bool hit, float depth) const;
+    bool toScreen(glm::vec3 p, float &x, float &y) const;
+    // What is selected (bodies' ids: outlined, BodyDrawer::Look's outline
+    // and filled triangles, Saddle's SELECTED_COLOUR), and a grab's pull
+    // (grabbing: a line from the held particle to the point it is pulled
+    // to, a dot at its end).
+    std::vector<int> selected;
+    bool grabbing = false;
+    glm::vec3 grabFrom{0.0f}, grabTo{0.0f};
+
 private:
     struct Vertex
     {
@@ -101,6 +119,8 @@ private:
     mobius::BodyDrawer::Look makeLook(const mobius::ParticleWorld &world, const mobius::Scene::Made &made) const;
     // The level's edge as ribbons for the camera now.
     void edgeTriangles(std::vector<Vertex> &out) const;
+    // The grab's pull as triangles, for the camera now (none if not grabbing).
+    void grabTriangles(std::vector<Vertex> &out) const;
     void uploadSurface();
     void uploadSurfaceGl();
     void makeResolveGroup();

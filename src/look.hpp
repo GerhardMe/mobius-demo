@@ -35,6 +35,11 @@ inline constexpr int DOT_CORNERS = 24, CORE_CORNERS = 16;
 inline constexpr float HALO_SHADE = 0.4f, CORE_SHARE = 0.4f, JOIN_SHARE = 0.22f;
 inline constexpr float BODY_LIFT = 0.5f, LAYER_STEP = 0.15f;
 inline constexpr float OUTLINE_SHARE = 0.3f, OUTLINE_PIXELS = 2.0f;
+// What is selected, outlined; the grab's pull, and how near the cursor
+// (pixels) a particle must be to be grabbed.
+inline constexpr Rgba SELECTED_COLOUR = {255, 255, 255, 255};
+inline constexpr Rgba GRAB_COLOUR = {245, 245, 250, 255};
+inline constexpr float GRAB_PIXELS = 12.0f;
 inline constexpr Rgba BLOOD = {150, 6, 10, 255};
 inline constexpr float CALM = 0.1f;
 

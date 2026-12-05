@@ -123,13 +123,51 @@ before main. Reproduced in Chromium with WebAssembly.Suspending removed
   flat ground (a ruin's wall drawn as a spike; in wormhole slivers 25
   units past a wall). Fixed there (its plan, 7); the cache laid anew.
 
+## B2b. Grabbing and selecting bodies, mouse and touch — done (2026-12-05)
+
+Saddle's editor, for the pointer (ui.js: pointer events, so mouse, touch
+and pen alike; the emscripten mouse callbacks gone): a drag from a body
+grabs it after a few pixels (shift: the whole body, not turning), a
+click selects (shift adds; on nothing clears), a drag from nothing turns
+the camera, shift + drag from nothing draws a box selecting the bodies
+with a particle in it, right drag and the wheel move and zoom; Delete or
+Backspace deletes (nothing selected: the body under the cursor), Esc
+clears. Touch: one finger as the left button, a tap selects, two fingers
+pinch and pan, a long press (0.5 s) on nothing then a drag draws the box;
+the Scene window's delete button (shown while something is selected).
+The selection drawn as Saddle draws it (Look's white outline and filled
+triangles: on WebGPU and WebGL2), the grab's pull as a line to a dot.
+
+- Mobius gained what it lacked (its plan, 8): Saddle's Grab as an engine
+  class, `Surface::pick`, and ways to change velocities and masses on the
+  GPU without fetching its world (a grab let go, a body stepped alone
+  while paused); and the step before's copy, which the demo now reads
+  (`lateReads`) for the body under the pointer and the grab's strain,
+  read in the browser without waiting (it waited, and was never back).
+  Found there: emdawnwebgpu's unmapping of a pending map broke the
+  buffer's mapping for good (WebGPU errors every frame).
+- Nothing in a frame waits: the pointer's exports read the copy and
+  patch; deleting fetches the GPU's world (`removeBody`), so `demo_delete`
+  is a JSPI export, as `demo_load` and `demo_physics`.
+- Bodies removed while paused drew nothing on the GPU's path (its world
+  not current until the next step): drawn from the CPU's then.
+- Checked (`tools/input-check.mjs`, headless Chromium; pictures and
+  numbers): on the GPU's physics, the CPU's, the WebGL2 fallback, and
+  without JSPI, with the mouse and with touch: a paused grab dragged a
+  crate 227 units to the point aimed at, the others still (0.000); a
+  running grab (whole body) likewise, the physics switched while held;
+  click and tap select (the delete button shows), shift adds, Esc and a
+  click on nothing clear; a box (shift + drag, long press + drag) selects
+  what is in it; Delete and the button remove them (bodies 7 → 4, 291 →
+  152 particles); a pinch zooms; a scene loaded forgets the selection,
+  and grabbing works on it. No page errors, no WebGPU errors.
+
 ## Next
 
-- Phones: touch (orbit, pinch zoom: the canvas takes mouse events only), the
-  status bar at narrow widths; WebGPU on iOS (Safari 26 has it) needs the
+- Phones: the status bar at narrow widths (touch is done: B2b); WebGPU on iOS (Safari 26 has it) needs the
   waits gone: Mobius's setup and readbacks made asynchronous (callbacks)
   rather than waiting through JSPI, then one build for all.
 
-- B2b: grab bodies with the mouse.
-- B2c: a Shapes window: drop shapes (picker, material, size), select, delete.
+- B2c: a Shapes window: drop shapes (picker, material, size); copy and paste
+  (selecting and deleting are done: B2b).
 - Mobius: choose the CPU or GPU by the world's size; the physics in a worker (the main thread waits on the thread pool now).
