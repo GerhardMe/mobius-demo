@@ -43,6 +43,15 @@ Esc clears the selection, G the mesh, Space pause, P GPU
 or CPU. A body is grabbed while paused too (it alone moves). `?scene=NAME`
 and `?physics=cpu` start there.
 
+Zoomed out, where a body's particles would lie under 6 pixels apart, it is
+drawn solid: its outline filled and outlined as the laid objects are, no
+nodes, no joins (its skin: Mobius's `Skin`), what broke off it as round
+chunks and dots; closer, its network. The pieces of a body switch with it.
+The `creatures` scene has jointed bodies (a rigid part and soft limbs from
+one drawing: Displaced's creature, starfish), selected, grabbed and deleted
+whole, their limbs swaying.
+`?solid=1` draws them solid always, `?solid=0` never.
+
 To try WebGPU on Linux: `chromium --enable-unsafe-webgpu --enable-features=Vulkan --use-angle=vulkan`.
 
 The page must be served cross-origin isolated (the threads share memory):

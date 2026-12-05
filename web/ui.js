@@ -20,6 +20,7 @@ const SCENES = [
     ["drift", "lattices drifting into each other"],
     ["wormhole", "shapes and ruins round a wormhole"],
     ["ruins", "ruins laid over flat ground, the hump and the throat"],
+    ["creatures", "jointed bodies: Displaced's creature and starfish, swaying"],
 ];
 
 const state = { scene: "", bodies: 0, particles: 0, surface: "", onGpu: true, noGpu: "", paused: false,

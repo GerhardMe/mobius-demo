@@ -367,6 +367,8 @@ bool View::init(WGPUDevice dev, WGPUTextureFormat format)
                         WGPUTextureFormat_RGBA8Unorm, true, 2);
     flatPipeline = make("the frame's triangles", mapLayout, "flatVertex", &flatVertex, "flatFragment",
                         WGPUTextureFormat_RGBA8Unorm, true, 2);
+    shapesPipeline = make("the bodies drawn solid", mapLayout, "flatVertex", &flatVertex, "flatFragment",
+                          WGPUTextureFormat_RGBA8Unorm, false, 1);
     presentPipeline = make("the window", screenLayout, "screenVertex", nullptr, "presentFragment", format, false, 0);
     wgpuShaderModuleRelease(module);
     wgpuPipelineLayoutRelease(mapLayout);
@@ -374,7 +376,7 @@ bool View::init(WGPUDevice dev, WGPUTextureFormat format)
     wgpuPipelineLayoutRelease(surfaceLayout);
     wgpuPipelineLayoutRelease(laidLayout);
     wgpuBindGroupLayoutRelease(uniformLayout);
-    return surfacePipeline && resolvePipeline && wirePipeline && flatPipeline && presentPipeline;
+    return surfacePipeline && resolvePipeline && wirePipeline && flatPipeline && presentPipeline && shapesPipeline;
 }
 
 // ---------------------------------------------------------------------------
@@ -435,6 +437,12 @@ void View::setSurface(const Surface &surface, const LaidShapes &laid)
         for (const SvgShape::Colour &c : laid.colours)
             paletteData.insert(paletteData.end(), {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, 1.0f});
     }
+    // (Shape 0 none: the bodies' from 1 at least.)
+    if (paletteData.empty())
+        paletteData.assign(4, 1.0f);
+    laidPalette = paletteData;
+    laidShapes = static_cast<int>(laidPalette.size() / 4);
+    skinKey.clear(); // the bodies' colours added again (makeSkins)
     uploadSurface();
 
     glm::vec3 low = positions.empty() ? glm::vec3(0.0f) : positions[0], high = low;
@@ -491,6 +499,61 @@ void View::uploadSurface()
     if (resolveGroup)
         wgpuBindGroupRelease(resolveGroup);
     resolveGroup = nullptr;
+}
+
+// The shapes' colours alone (the bodies' added: makeSkins).
+void View::uploadPalette()
+{
+    if (onGl)
+    {
+        uploadPaletteGl();
+        return;
+    }
+    if (paletteBuffer)
+        wgpuBufferRelease(paletteBuffer);
+    paletteBuffer = storageBuffer(device, queue, paletteData);
+    if (resolveGroup)
+        wgpuBindGroupRelease(resolveGroup);
+    resolveGroup = nullptr;
+}
+
+// ---------------------------------------------------------------------------
+// makeSkins — see the header: a drawn body's skin its drawing's outlines,
+// any other's its own triangles' outline (a lattice's), its triangles'
+// sides at most its spacing.
+// ---------------------------------------------------------------------------
+void View::makeSkins(const Scene::Made &made)
+{
+    std::vector<int> key;
+    for (const ParticleBody &body : made.bodies)
+        key.push_back(body.particles.empty() ? -1 : body.particles.front());
+    if (key == skinKey && skins.size() == made.bodies.size())
+        return;
+    skinKey = key;
+    skins.clear();
+    paletteData = laidPalette;
+    for (size_t k = 0; k < made.bodies.size(); k++)
+    {
+        const Scene::BodySpec &spec = *made.specs[k];
+        const bool drawn = !spec.file.empty() || spec.outlined();
+        if (k < made.jointed.size() && made.jointed[k])
+            skins.push_back(made.jointed[k]->skin); // its limbs' too
+        else
+            skins.push_back(makeSkin(drawn ? spec.outlines() : std::vector<std::vector<Vec2>>{}, made.bodies[k],
+                                     made.rest[k], spec.spacing));
+        const Rgba c = bodyColour(made, k);
+        paletteData.insert(paletteData.end(), {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, 1.0f});
+    }
+    uploadPalette();
+}
+
+Rgba View::bodyColour(const Scene::Made &made, size_t k)
+{
+    const Scene::BodySpec &spec = *made.specs[k];
+    if (!spec.file.empty() && !spec.svg.outlines.empty())
+        return {spec.svg.outlines.front().colour.r, spec.svg.outlines.front().colour.g,
+                spec.svg.outlines.front().colour.b, 255};
+    return BODY_PALETTE[k % (sizeof BODY_PALETTE / sizeof BODY_PALETTE[0])];
 }
 
 // The resolve pass's group: the surface pass's samples and the shapes'
@@ -583,17 +646,43 @@ void View::ribbon(std::vector<Vertex> &out, glm::vec3 a, glm::vec3 b, Rgba colou
 // ---------------------------------------------------------------------------
 // makeLook — the bodies' look as Saddle's MapView gives it: its numbers, and
 // each body's colour (its drawing's, or BODY_PALETTE by its place among the
-// bodies made; the pieces it broke into keep it).
+// bodies made; the pieces it broke into keep it). A body whose particles lie
+// nearer than SOLID_PIXELS on the window (its spacing, at its first
+// particle's distance) is drawn solid, with the pieces it broke into: its
+// skin in the sheet, its network's colours of alpha 0 (the node colour's
+// red and green its shape's number, for the discs where it broke).
 // ---------------------------------------------------------------------------
-BodyDrawer::Look View::makeLook(const ParticleWorld &world, const Scene::Made &made) const
+BodyDrawer::Look View::makeLook(const ParticleWorld &world, const ParticleSpace &space, const Scene::Made &made)
 {
-    std::vector<int> madeIndex;
+    makeSkins(made);
+    sheet.clear();
+    std::vector<char> solid(made.bodies.size(), 0);
+    const std::vector<ParticleWorld::Particle> &now = world.particles();
     for (size_t k = 0; k < made.bodies.size(); k++)
     {
-        const int id = made.bodies[k].body;
-        if (id >= static_cast<int>(madeIndex.size()))
-            madeIndex.resize(id + 1, -1);
-        madeIndex[id] = static_cast<int>(k);
+        if (skins[k].binds.empty() || made.bodies[k].particles.empty() || this->solid == 0)
+            continue;
+        const glm::vec3 at = space.position(now[made.bodies[k].particles.front()].at);
+        const float distance = std::max(cam.toView(at).z, cam.nearZ);
+        const float pixels = made.specs[k]->spacing * cam.focal / (distance * static_cast<float>(sampling));
+        if (pixels >= SOLID_PIXELS && this->solid != 1)
+            continue;
+        solid[k] = 1;
+        sheet.add(skins[k], laidShapes + static_cast<int>(k));
+    }
+
+    std::vector<int> madeIndex; // a body's made body (a jointed one's limbs: its)
+    for (size_t k = 0; k < made.bodies.size(); k++)
+    {
+        std::vector<int> ids{made.bodies[k].body};
+        if (k < made.jointed.size() && made.jointed[k])
+            ids = made.jointed[k]->bodies();
+        for (int id : ids)
+        {
+            if (id >= static_cast<int>(madeIndex.size()))
+                madeIndex.resize(id + 1, -1);
+            madeIndex[id] = static_cast<int>(k);
+        }
     }
     BodyDrawer::Look look;
     look.cam = cam;
@@ -612,22 +701,23 @@ BodyDrawer::Look View::makeLook(const ParticleWorld &world, const Scene::Made &m
     look.joinShare = JOIN_SHARE;
     look.outlineShare = OUTLINE_SHARE;
     look.outlinePixels = OUTLINE_PIXELS;
+    look.ambient = SURFACE_AMBIENT;
+    look.skins = sheet.shapes.empty() ? nullptr : &sheet;
+    solidVertices = BodyDrawer::solidVertices(look, now.size());
     for (int body = 0; body < world.bodyCount(); body++)
     {
         const int root = world.rootOf(body);
         const int k = root >= 0 && root < static_cast<int>(madeIndex.size()) ? madeIndex[root] : -1;
-        Rgba c = BODY_PALETTE[0];
-        if (k >= 0)
+        Rgba c = k >= 0 ? bodyColour(made, static_cast<size_t>(k)) : BODY_PALETTE[0];
+        Rgba node = c;
+        if (k >= 0 && solid[k]) // no network: its shape's number instead (its pieces' too)
         {
-            const Scene::BodySpec &spec = *made.specs[k];
-            if (!spec.file.empty() && !spec.svg.outlines.empty())
-                c = {spec.svg.outlines.front().colour.r, spec.svg.outlines.front().colour.g,
-                     spec.svg.outlines.front().colour.b, 255};
-            else
-                c = BODY_PALETTE[k % (sizeof BODY_PALETTE / sizeof BODY_PALETTE[0])];
+            const int shape = laidShapes + k;
+            c.a = 0;
+            node = {static_cast<uint8_t>(shape & 255), static_cast<uint8_t>(shape >> 8), 0, 0};
         }
         look.lineColour.push_back(c);
-        look.nodeColour.push_back(c);
+        look.nodeColour.push_back(node);
         look.outlineColour.push_back({0, 0, 0, 0});
     }
     // The selected: outlined, and their triangles (whole: their three
@@ -780,7 +870,7 @@ void View::draw(WGPUTextureView target, int w, int h, GpuPhysics &gpu, const Par
     makeTargets(tw, th);
     cam = makeCamera(tw, th);
 
-    const BodyDrawer::Look look = makeLook(world, made);
+    const BodyDrawer::Look look = makeLook(world, space, made);
     unsigned unusedName = 0;
     int bodyVertices = 0;
     WGPUBuffer bodies = nullptr;
@@ -875,6 +965,16 @@ void View::draw(WGPUTextureView target, int w, int h, GpuPhysics &gpu, const Par
     wgpuRenderPassEncoderSetPipeline(pass, surfacePipeline);
     wgpuRenderPassEncoderSetVertexBuffer(pass, 0, surfaceBuffer, 0, WGPU_WHOLE_SIZE);
     wgpuRenderPassEncoderDraw(pass, surfaceVertices, 1, 0, 0);
+    // The bodies drawn solid: their skins' shape samples (the bodies'
+    // last vertices), on the surface's depths.
+    const int solid = bodies ? std::min(solidVertices, bodyVertices) : 0;
+    if (solid > 0)
+    {
+        wgpuRenderPassEncoderSetPipeline(pass, shapesPipeline);
+        wgpuRenderPassEncoderSetVertexBuffer(pass, 0, bodies, static_cast<uint64_t>(bodyVertices - solid) * 16,
+                                             static_cast<uint64_t>(solid) * 16);
+        wgpuRenderPassEncoderDraw(pass, static_cast<uint32_t>(solid), 1, 0, 0);
+    }
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
 
@@ -905,10 +1005,10 @@ void View::draw(WGPUTextureView target, int w, int h, GpuPhysics &gpu, const Par
         wgpuRenderPassEncoderSetVertexBuffer(pass, 0, edgeBuffer, 0, edgeBytes);
         wgpuRenderPassEncoderDraw(pass, levelVertices, 1, 0, 0);
     }
-    if (bodies)
+    if (bodies && bodyVertices > solid)
     {
-        wgpuRenderPassEncoderSetVertexBuffer(pass, 0, bodies, 0, static_cast<uint64_t>(bodyVertices) * 16);
-        wgpuRenderPassEncoderDraw(pass, static_cast<uint32_t>(bodyVertices), 1, 0, 0);
+        wgpuRenderPassEncoderSetVertexBuffer(pass, 0, bodies, 0, static_cast<uint64_t>(bodyVertices - solid) * 16);
+        wgpuRenderPassEncoderDraw(pass, static_cast<uint32_t>(bodyVertices - solid), 1, 0, 0);
     }
     if (edge.size() > levelVertices)
     {

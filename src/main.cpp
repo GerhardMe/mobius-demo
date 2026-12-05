@@ -78,6 +78,7 @@ struct Demo
     bool shotTaken = false;
 };
 Demo demo;
+void sway();
 
 std::string text(WGPUStringView v)
 {
@@ -240,6 +241,7 @@ bool frame(double now, void *)
     }
     if (!demo.paused)
     {
+        sway();
         demo.world->step(1.0f / 60.0f);
         demo.stepped++;
     }
@@ -307,6 +309,47 @@ void count(int &bodies, int &particles)
 }
 
 // The page told how many bodies are selected (its delete button).
+// The bodies a body is part of: a jointed one's rigid part and limbs all
+// (selected, deleted together), any other alone.
+std::vector<int> wholeOf(int body)
+{
+    const int root = demo.world->rootOf(body);
+    for (const std::shared_ptr<const JointedBody> &j : demo.made.jointed)
+        if (j)
+        {
+            const std::vector<int> ids = j->bodies();
+            if (std::find(ids.begin(), ids.end(), root) != ids.end())
+                return ids;
+        }
+    return {body};
+}
+void select(int body)
+{
+    for (int b : wholeOf(body))
+        if (std::find(demo.selected.begin(), demo.selected.end(), b) == demo.selected.end())
+            demo.selected.push_back(b);
+}
+
+// The jointed bodies' limbs swaying (Mobius's bendLimb: the muscles, nothing
+// fetched): each joint bent SWAY radians at most, a wave SWAY_HZ times a
+// second running SWAY_LAG of a beat a joint from root to tip, the limbs
+// each a fifth of a beat after the one before.
+constexpr float SWAY = 0.12f, SWAY_HZ = 0.4f, SWAY_LAG = 0.35f;
+void sway()
+{
+    const float t = static_cast<float>(demo.stepped) / 60.0f;
+    for (const std::shared_ptr<const JointedBody> &j : demo.made.jointed)
+        if (j)
+            for (size_t l = 0; l < j->limbs.size(); l++)
+            {
+                std::vector<float> bends;
+                for (size_t k = 0; k < j->limbs[l].angles.size(); k++)
+                    bends.push_back(SWAY * std::sin(6.2831853f * (SWAY_HZ * t + 0.2f * static_cast<float>(l)) -
+                                                    SWAY_LAG * static_cast<float>(k)));
+                bendLimb(*demo.world, *j, static_cast<int>(l), bends);
+            }
+}
+
 void selectionChanged()
 {
     EM_ASM({ if (window.mobiusSelected) window.mobiusSelected($0); }, static_cast<int>(demo.selected.size()));
@@ -477,7 +520,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE int demo_grab(int particle, float x, float y, in
     SpacePoint target = points[particle].at;
     if (!surfaceAt(x, y, target))
         demo.view.grabTo = demo.scene->space->position(target);
-    demo.grab.start(*demo.world, particle, target, whole != 0);
+    demo.grab.start(*demo.world, particle, target, whole != 0,
+                    wholeOf(std::as_const(*demo.world).particles()[particle].body));
     return demo.grab.holding() ? 1 : 0;
 }
 
@@ -509,8 +553,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE int demo_select(int particle, int add)
     const bool onBody = particle >= 0 && particle < static_cast<int>(points.size()) && !points[particle].gone;
     if (!add)
         demo.selected.clear();
-    if (onBody && std::find(demo.selected.begin(), demo.selected.end(), points[particle].body) == demo.selected.end())
-        demo.selected.push_back(points[particle].body);
+    if (onBody)
+        select(points[particle].body);
     selectionChanged();
     return static_cast<int>(demo.selected.size());
 }
@@ -529,7 +573,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE int demo_box(float x0, float y0, float x1, float
         float x, y;
         if (!p.gone && demo.view.toScreen(demo.scene->space->position(p.at), x, y) && x >= bx0 && x <= bx1 &&
             y >= by0 && y <= by1 && std::find(demo.selected.begin(), demo.selected.end(), p.body) == demo.selected.end())
-            demo.selected.push_back(p.body);
+            select(p.body);
     }
     selectionChanged();
     return static_cast<int>(demo.selected.size());
@@ -557,7 +601,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE int demo_delete(float x, float y)
     {
         const int particle = demo_body_at(x, y, look::GRAB_PIXELS);
         if (particle >= 0)
-            doomed.push_back(std::as_const(*demo.world).particles()[particle].body);
+            doomed = wholeOf(std::as_const(*demo.world).particles()[particle].body);
     }
     if (doomed.empty())
         return 0;
@@ -667,6 +711,8 @@ int main()
     }
     if (!loadScene(name, param("physics", "gpu") != "cpu"))
         return 1;
+    // ?solid=1: the bodies always drawn solid; 0: never (else by zoom).
+    demo.view.solid = param("solid", "") == "1" ? 1 : param("solid", "") == "0" ? 0 : -1;
     if (demo.shotAt >= 0.0)
     {
         demo.view.setAngles(static_cast<float>(std::atof(param("turn", "0").c_str())),

@@ -14,3 +14,8 @@ natively and far longer in the browser, so it is done once and kept in
 `../cache/` (packed in as `.cache/`): `make cache` after changing a scene or
 a drawing (Mobius reads a file only where it was laid from the same
 inputs, else lays anew).
+
+`objects/creature.svg` is Displaced's creature (its `player.svg`) and
+`objects/starfish.svg` a starfish (made by `tools/gen_starfish.py`): jointed
+bodies (Mobius's `JointedBody`: parts, spines and `data-limb-*`), in the
+`creatures` scene.
