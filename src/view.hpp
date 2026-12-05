@@ -13,6 +13,10 @@
 // smooth), the level's edge as a ribbon, and the bodies as the physics drew
 // them on the GPU (halos, joins, cores: GpuPhysics::drawBodies), never
 // read back; with the physics on the CPU, the same made there (meshBodies).
+// Zoomed out (a body's particles nearer than SOLID_PIXELS) a body is drawn
+// solid instead: its skin (Mobius's Skin), a shape drawn with the surface
+// (its shape number after the laid ones', its colour in their palette), so
+// the resolve pass fills and outlines it as it does them.
 // Drawn SUPERSAMPLE times the canvas's width and height, each block of
 // samples averaged into a pixel.
 //
@@ -53,6 +57,8 @@ public:
     // Zoomed in by `zoomTo` on a point (Saddle's MapView::focus).
     void focus(glm::vec3 point, float zoomTo);
     bool debug = false;
+    // The bodies drawn solid: -1 as the zoom has it (SOLID_PIXELS), 0 never, 1 always.
+    int solid = -1;
 
     // Against the last frame's picture (x, y: the canvas's pixels from its
     // top left; MapView's): the surface under a pixel (the camera's ray
@@ -81,7 +87,7 @@ private:
     WGPUDevice device = nullptr;
     WGPUQueue queue = nullptr;
     WGPURenderPipeline surfacePipeline = nullptr, wirePipeline = nullptr, resolvePipeline = nullptr,
-                       flatPipeline = nullptr, presentPipeline = nullptr;
+                       flatPipeline = nullptr, presentPipeline = nullptr, shapesPipeline = nullptr;
     WGPUBindGroupLayout presentLayout = nullptr, piecesLayout = nullptr, resolveLayout = nullptr;
     WGPUBuffer uniforms = nullptr, surfaceBuffer = nullptr, edgeBuffer = nullptr, meshBuffer = nullptr;
     WGPUBuffer piecesBuffer = nullptr, paletteBuffer = nullptr;
@@ -115,8 +121,25 @@ private:
     int sampling = 2;
 
     mobius::Camera3D makeCamera(int w, int h) const;
-    // The bodies' look (Saddle's numbers, each body's colour) for the camera now.
-    mobius::BodyDrawer::Look makeLook(const mobius::ParticleWorld &world, const mobius::Scene::Made &made) const;
+    // The bodies' look (Saddle's numbers, each body's colour) for the camera
+    // now; those drawn solid in `sheet` (their skins: makeSkins).
+    mobius::BodyDrawer::Look makeLook(const mobius::ParticleWorld &world, const mobius::ParticleSpace &space,
+                                      const mobius::Scene::Made &made);
+    // A made body's colour (its drawing's, or BODY_PALETTE's by its place).
+    static mobius::Rgba bodyColour(const mobius::Scene::Made &made, size_t k);
+    // Each made body's skin, made again when the bodies made change (skinKey:
+    // each one's first particle), and the palette with their colours after
+    // the laid shapes' (laidPalette: paletteData as setSurface made it; the
+    // bodies' shapes numbered from laidShapes).
+    void makeSkins(const mobius::Scene::Made &made);
+    void uploadPalette();
+    void uploadPaletteGl();
+    std::vector<mobius::Skin> skins;
+    std::vector<int> skinKey;
+    mobius::SkinSheet sheet;
+    std::vector<float> laidPalette;
+    int laidShapes = 1;
+    int solidVertices = 0; // the bodies' last vertices: shape samples (BodyDrawer::solidVertices)
     // The level's edge as ribbons for the camera now.
     void edgeTriangles(std::vector<Vertex> &out) const;
     // The grab's pull as triangles, for the camera now (none if not grabbing).

@@ -162,6 +162,44 @@ triangles: on WebGPU and WebGL2), the grab's pull as a line to a dot.
   152 particles); a pinch zooms; a scene loaded forgets the selection,
   and grabbing works on it. No page errors, no WebGPU errors.
 
+## Bodies drawn solid from far (2026-12-05)
+
+Mobius's plan, 9a and 9b. A body whose particles lie nearer than
+`SOLID_PIXELS` (6) on the window is drawn as its skin (its drawing, or a
+lattice's own outline, moved where its particles are: `Skin`), one shape:
+`BodyDrawer` writes its triangles as shape samples (its number after the
+laid shapes', its light), drawn with the surface, so the resolve pass fills
+and outlines it as the ruins are (`FILL_SHADE`, `OUTLINE_SHADE`), the
+bodies' colours after the laid shapes' in the palette; its halos, joins and
+cores are not drawn. Closer, the network as before. Where it breaks, the
+skin tears (a skin triangle bound to a cracked or parted one is not drawn).
+`?solid=1` / `0` (and `SOLID=` for `tools/shot.sh`) force it. Broken
+bodies (redone the same day): the skin and a disc at each particle by a
+crack or loose, one shape with the body (its node colour carries the
+shape's number to its pieces), so nothing vanishes as a body goes solid.
+
+Checked: break.json from far on WebGPU (GPU and CPU physics) and WebGL2:
+under 20 pixels apart of 960 × 600; forced solid up close, the crates and
+the plank as drawn, a lattice its zigzag sides; zoomed in, the network as
+before; tools/input-check (touch, forced solid, WebGL2): grab, select, box,
+delete, no errors. Not moved into Mobius yet: the resolve pass (the fill
+and outline from the shape samples) is still the demo's.
+
+## Jointed bodies: the creature and starfish (2026-12-05)
+
+Mobius's plan, 9e. The `creatures` scene: Displaced's creature
+(`player.svg` as it is, three times its size) and two starfish
+(`tools/gen_starfish.py`: a rigid middle, five soft arms), Mobius's
+`JointedBody` each. Far, each one shape, its limbs on their curves (the
+skin's chain corners, on the GPU too); near, the network. A click selects
+the whole of one (its rigid part and its limbs: `wholeOf`), deletes it
+whole, and a grab moves it whole while paused (Grab's `together`). Their
+limbs sway (`sway`: Mobius's `bendLimb` each frame, a slow wave; nothing
+fetched from the GPU: `setAngles`). Checked: far, solid on WebGPU, the CPU
+and WebGL2 the same to 9 pixels; tools/input-check on it (GPU, CPU,
+touch): grab, select, box, delete, no errors. The creature's colour is its
+drawing's stroke (a dark green): darker than the rest.
+
 ## Next
 
 - Phones: the status bar at narrow widths (touch is done: B2b); WebGPU on iOS (Safari 26 has it) needs the

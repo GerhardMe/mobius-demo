@@ -320,6 +320,11 @@ void View::uploadSurfaceGl()
     std::copy(pieceData.begin(), pieceData.end(), data.begin());
     makeTexture(glLaid);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, DATA_WIDTH, rows, 0, GL_RGBA, GL_FLOAT, data.data());
+    uploadPaletteGl();
+}
+
+void View::uploadPaletteGl()
+{
     std::vector<float> palette = paletteData;
     if (palette.empty())
         palette.assign(4, 1.0f);
@@ -366,11 +371,15 @@ void View::drawGl(int w, int h, const ParticleWorld &world, const ParticleSpace 
     std::vector<Vertex> edge, grab;
     edgeTriangles(edge);
     grabTriangles(grab);
-    meshBodies(world, space, makeLook(world, made), mesh);
-    std::vector<BodyVertex> frame(edge.size() + mesh.size());
+    meshBodies(world, space, makeLook(world, space, made), mesh);
+    // (The bodies drawn solid: their skins' shape samples, the mesh's last
+    // vertices, drawn with the surface.)
+    const size_t solid = std::min(mesh.size(), static_cast<size_t>(solidVertices));
+    const size_t network = mesh.size() - solid;
+    std::vector<BodyVertex> frame(edge.size() + network);
     for (size_t k = 0; k < edge.size(); k++)
         frame[k] = {edge[k].x, edge[k].y, edge[k].z, edge[k].colour};
-    std::copy(mesh.begin(), mesh.end(), frame.begin() + static_cast<long>(edge.size()));
+    std::copy(mesh.begin(), mesh.begin() + static_cast<long>(network), frame.begin() + static_cast<long>(edge.size()));
     for (const Vertex &v : grab)
         frame.push_back({v.x, v.y, v.z, v.colour});
 
@@ -398,6 +407,16 @@ void View::drawGl(int w, int h, const ParticleWorld &world, const ParticleSpace 
     glBindTexture(GL_TEXTURE_2D, glLaid);
     glBindVertexArray(glSurfaceVao);
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(surfaceVertices));
+    if (solid > 0)
+    {
+        glUseProgram(glFlat);
+        glUniformMatrix4fv(glGetUniformLocation(glFlat, "uMvp"), 1, GL_FALSE, mvp);
+        glBindVertexArray(glFlatVao);
+        glBindBuffer(GL_ARRAY_BUFFER, glFlatVbo);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(solid * sizeof(BodyVertex)), mesh.data() + network,
+                     GL_STREAM_DRAW);
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(solid));
+    }
 
     // 2. Resolved over the background, then over it (on the surface's
     // depths) in debug the mesh's edges, the level's edge, the bodies.
