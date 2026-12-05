@@ -197,8 +197,14 @@ whole, and a grab moves it whole while paused (Grab's `together`). Their
 limbs sway (`sway`: Mobius's `bendLimb` each frame, a slow wave; nothing
 fetched from the GPU: `setAngles`). Checked: far, solid on WebGPU, the CPU
 and WebGL2 the same to 9 pixels; tools/input-check on it (GPU, CPU,
-touch): grab, select, box, delete, no errors. The creature's colour is its
-drawing's stroke (a dark green): darker than the rest.
+touch): grab, select, box, delete, no errors. Then: a skin in pieces,
+coloured per element of the drawing (`TEXTURE_COLOURS` in look.hpp for
+the textures the creature names: Displaced's skin and eye base colours),
+one shape per colour (green, black eyes), in debug (G) one per piece so
+every outline of a drawing shows. tools/input-check: what a grab moves
+with the held body (`demo_together`) is not counted as moved by others,
+and the positions before are read once they agree (on the GPU what is
+read is a few frames old: what moved before the pause read as moved).
 
 ## Next
 

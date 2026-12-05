@@ -158,7 +158,17 @@ await key('Space', ' ', 32);
 await later(300);
 await where(0); // (a read: the copy owed since the last step made)
 await later(300);
+// (On the GPU what is read is a copy a few frames old: read until two
+// reads apart agree, so what moved before the pause is not counted.)
 bodies = await visible();
+for (let tries = 0; tries < 20; tries++) {
+    await later(200);
+    const again = await visible();
+    const settled = again.length === bodies.length &&
+        again.every(o => { const p = bodies.find(q => q.body === o.body); return p && Math.abs(p.x - o.x) < 0.01 && Math.abs(p.y - o.y) < 0.01; });
+    bodies = again;
+    if (settled) break;
+}
 // (the nearest whole one: on the open ground, not in the throat)
 let b = [...bodies].filter(o => o.particles >= 20).sort((p, q) => q.y - p.y)[0] ?? bodies[0];
 await shot('paused-before');
@@ -171,7 +181,11 @@ say(`grab (paused): body ${b.body} moved ${distance(before, after).toFixed(1)} u
 await shot('paused-after');
 const others = [];
 const counts = [];
-for (const o of bodies.filter(o => o.body !== b.body)) {
+const together = [];
+for (const o of bodies)
+    if (o.body !== b.body && await run(`Module._demo_together(${b.body}, ${o.body})`)) together.push(o.body);
+if (together.length) say(`  moved with it (its parts): bodies ${together.join(' ')}`);
+for (const o of bodies.filter(o => o.body !== b.body && !together.includes(o.body))) {
     const w = await where(o.body);
     if (w.particles === o.particles) others.push(distance(o, w)); // (one that broke since is measured on what is left)
     else counts.push(`body ${o.body} ${o.particles} -> ${w.particles} particles`);

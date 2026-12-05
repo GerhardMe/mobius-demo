@@ -527,33 +527,89 @@ void View::makeSkins(const Scene::Made &made)
     std::vector<int> key;
     for (const ParticleBody &body : made.bodies)
         key.push_back(body.particles.empty() ? -1 : body.particles.front());
+    key.push_back(debug); // (in debug each piece outlined: made again when it changes)
     if (key == skinKey && skins.size() == made.bodies.size())
         return;
     skinKey = key;
     skins.clear();
+    pieceShapes.clear();
     paletteData = laidPalette;
+    int next = laidShapes;
     for (size_t k = 0; k < made.bodies.size(); k++)
     {
         const Scene::BodySpec &spec = *made.specs[k];
         const bool drawn = !spec.file.empty() || spec.outlined();
+        std::vector<int> pieces; // a drawing's: each outline's element
+        if (!spec.file.empty())
+            for (const SvgShape::Outline &o : spec.svg.outlines)
+                pieces.push_back(o.element);
         if (k < made.jointed.size() && made.jointed[k])
             skins.push_back(made.jointed[k]->skin); // its limbs' too
         else
             skins.push_back(makeSkin(drawn ? spec.outlines() : std::vector<std::vector<Vec2>>{}, made.bodies[k],
-                                     made.rest[k], spec.spacing));
-        const Rgba c = bodyColour(made, k);
-        paletteData.insert(paletteData.end(), {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, 1.0f});
+                                     made.rest[k], spec.spacing, pieces));
+        // Its pieces' shapes, numbered on from the bodies' before it: a
+        // shape a colour (pieces of one colour one shape, no edge between
+        // them; a head's eyes another); in debug a shape a piece, so every
+        // outline of the drawing shows.
+        const std::vector<Rgba> colours = pieceColours(made, k);
+        std::vector<Rgba> used;
+        std::vector<int> shapes;
+        for (int p = 0; p < skins.back().pieces; p++)
+        {
+            const Rgba c = colours[std::min<size_t>(p, colours.size() - 1)];
+            size_t u = 0;
+            while (u < used.size() && (debug || !(used[u].r == c.r && used[u].g == c.g && used[u].b == c.b)))
+                u++;
+            if (u == used.size())
+            {
+                used.push_back(c);
+                paletteData.insert(paletteData.end(), {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, 1.0f});
+            }
+            shapes.push_back(next + static_cast<int>(u));
+        }
+        pieceShapes.push_back(shapes);
+        next += static_cast<int>(used.size());
     }
     uploadPalette();
 }
 
+// An outline's colour: its texture's, where look.hpp knows it (a game's
+// skins: Displaced's creature's), else its own.
+Rgba outlineColour(const SvgShape::Outline &o)
+{
+    for (const auto &[name, colour] : TEXTURE_COLOURS)
+        if (o.texture == name)
+            return colour;
+    return {o.colour.r, o.colour.g, o.colour.b, 255};
+}
+
 Rgba View::bodyColour(const Scene::Made &made, size_t k)
 {
+    return pieceColours(made, k).front();
+}
+
+std::vector<Rgba> View::pieceColours(const Scene::Made &made, size_t k)
+{
     const Scene::BodySpec &spec = *made.specs[k];
-    if (!spec.file.empty() && !spec.svg.outlines.empty())
-        return {spec.svg.outlines.front().colour.r, spec.svg.outlines.front().colour.g,
-                spec.svg.outlines.front().colour.b, 255};
-    return BODY_PALETTE[k % (sizeof BODY_PALETTE / sizeof BODY_PALETTE[0])];
+    if (spec.file.empty() || spec.svg.outlines.empty())
+        return {BODY_PALETTE[k % (sizeof BODY_PALETTE / sizeof BODY_PALETTE[0])]};
+    // Each element's colour, the elements in order (as Skin numbers its
+    // pieces); the body's colour its first closed one's.
+    std::vector<int> elements;
+    for (const SvgShape::Outline &o : spec.svg.outlines)
+        elements.push_back(o.element);
+    std::sort(elements.begin(), elements.end());
+    elements.erase(std::unique(elements.begin(), elements.end()), elements.end());
+    std::vector<Rgba> out;
+    for (int e : elements)
+        for (const SvgShape::Outline &o : spec.svg.outlines)
+            if (o.element == e)
+            {
+                out.push_back(outlineColour(o));
+                break;
+            }
+    return out;
 }
 
 // The resolve pass's group: the surface pass's samples and the shapes'
@@ -668,7 +724,7 @@ BodyDrawer::Look View::makeLook(const ParticleWorld &world, const ParticleSpace 
         if (pixels >= SOLID_PIXELS && this->solid != 1)
             continue;
         solid[k] = 1;
-        sheet.add(skins[k], laidShapes + static_cast<int>(k));
+        sheet.add(skins[k], pieceShapes[k]);
     }
 
     std::vector<int> madeIndex; // a body's made body (a jointed one's limbs: its)
@@ -712,7 +768,7 @@ BodyDrawer::Look View::makeLook(const ParticleWorld &world, const ParticleSpace 
         Rgba node = c;
         if (k >= 0 && solid[k]) // no network: its shape's number instead (its pieces' too)
         {
-            const int shape = laidShapes + k;
+            const int shape = pieceShapes[k].front(); // (its discs: its first piece's)
             c.a = 0;
             node = {static_cast<uint8_t>(shape & 255), static_cast<uint8_t>(shape >> 8), 0, 0};
         }

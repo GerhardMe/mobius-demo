@@ -579,6 +579,16 @@ extern "C" EMSCRIPTEN_KEEPALIVE int demo_box(float x0, float y0, float x1, float
     return static_cast<int>(demo.selected.size());
 }
 
+// Whether body b is part of what body a is part of (a jointed body's rigid
+// part and limbs: wholeOf), for tools/input-check.
+extern "C" EMSCRIPTEN_KEEPALIVE int demo_together(int a, int b)
+{
+    if (!demo.world)
+        return 0;
+    const std::vector<int> whole = wholeOf(a);
+    return std::find(whole.begin(), whole.end(), b) != whole.end() ? 1 : 0;
+}
+
 extern "C" EMSCRIPTEN_KEEPALIVE int demo_clear()
 {
     demo.selected.clear();

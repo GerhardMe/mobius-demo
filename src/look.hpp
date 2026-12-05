@@ -1,5 +1,6 @@
 #pragma once
 #include "mobius/gpu/body_drawer.hpp"
+#include <utility>
 
 // ---------------------------------------------------------------------------
 // The look: Saddle's numbers (its src/view/map_view.cpp), the same, so the
@@ -44,6 +45,12 @@ inline constexpr float GRAB_PIXELS = 12.0f;
 // laid objects are) where its particles lie nearer than SOLID_PIXELS on the
 // window: zoomed out, where its network would be a blur of dots.
 inline constexpr float SOLID_PIXELS = 6.0f;
+// The colours of the textures drawings name (data-texture, a game's
+// skins: Displaced's player_skin and player_eye, their base colours).
+inline constexpr std::pair<const char *, Rgba> TEXTURE_COLOURS[] = {
+    {"player_skin.json", {58, 104, 50, 255}},
+    {"player_eye.json", {18, 16, 22, 255}},
+};
 inline constexpr Rgba BLOOD = {150, 6, 10, 255};
 inline constexpr float CALM = 0.1f;
 

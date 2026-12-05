@@ -127,6 +127,8 @@ private:
                                       const mobius::Scene::Made &made);
     // A made body's colour (its drawing's, or BODY_PALETTE's by its place).
     static mobius::Rgba bodyColour(const mobius::Scene::Made &made, size_t k);
+    // Its skin's pieces' colours (a drawing's elements', in order).
+    static std::vector<mobius::Rgba> pieceColours(const mobius::Scene::Made &made, size_t k);
     // Each made body's skin, made again when the bodies made change (skinKey:
     // each one's first particle), and the palette with their colours after
     // the laid shapes' (laidPalette: paletteData as setSurface made it; the
@@ -136,6 +138,7 @@ private:
     void uploadPaletteGl();
     std::vector<mobius::Skin> skins;
     std::vector<int> skinKey;
+    std::vector<std::vector<int>> pieceShapes; // per made body, each piece's shape number
     mobius::SkinSheet sheet;
     std::vector<float> laidPalette;
     int laidShapes = 1;
