@@ -25,7 +25,7 @@ INCLUDES := -I$(MOBIUS)/src -I$(GC_WASM)/include -I$(PUGIXML_WASM)/include -I$(E
 JSPI := -sJSPI -sJSPI_EXPORTS=demo_physics,demo_load,demo_delete
 NOJSPI := -sMAXIMUM_MEMORY=1GB
 LINK := -O2 -pthread -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=4MB \
-	-sEXPORTED_FUNCTIONS=_main,_demo_physics,_demo_load,_demo_toggle,_demo_camera,_demo_body_at,_demo_grab,_demo_aim,_demo_let_go,_demo_select,_demo_box,_demo_clear,_demo_delete,_demo_where -sEXPORTED_RUNTIME_METHODS=ccall,FS -sENVIRONMENT=web,worker -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 $(PORT) -L$(GC_WASM)/lib -L$(PUGIXML_WASM)/lib -lgeometry-central -lpugixml
+	-sEXPORTED_FUNCTIONS=_main,_demo_physics,_demo_load,_demo_toggle,_demo_camera,_demo_body_at,_demo_grab,_demo_aim,_demo_let_go,_demo_select,_demo_box,_demo_clear,_demo_delete,_demo_where,_demo_together -sEXPORTED_RUNTIME_METHODS=ccall,FS -sENVIRONMENT=web,worker -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 $(PORT) -L$(GC_WASM)/lib -L$(PUGIXML_WASM)/lib -lgeometry-central -lpugixml
 SRCS := $(wildcard src/*.cpp)
 OBJS := $(SRCS:src/%.cpp=build/obj/%.o)
 LIB := $(MOBIUS)/libmobius-wasm.a

@@ -39,7 +39,7 @@ deletes what is selected; the status bar switches the physics. As in Saddle:
 | turn the camera | drag from nothing (or middle drag) | one finger from nothing |
 | move it, zoom | right drag, the wheel | two fingers: together, pinch |
 
-Esc clears the selection, G the mesh, Space pause, P GPU
+Esc clears the selection, G the mesh (and every outline of a drawing), Space pause, P GPU
 or CPU. A body is grabbed while paused too (it alone moves). `?scene=NAME`
 and `?physics=cpu` start there.
 
