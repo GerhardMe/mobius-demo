@@ -630,7 +630,78 @@ BodyDrawer::Look View::makeLook(const ParticleWorld &world, const Scene::Made &m
         look.nodeColour.push_back(c);
         look.outlineColour.push_back({0, 0, 0, 0});
     }
+    // The selected: outlined, and their triangles (whole: their three
+    // joins there) filled over the outline, so it shows round their edge.
+    if (selected.empty())
+        return look;
+    std::vector<char> chosen(look.outlineColour.size(), 0);
+    for (int b : selected)
+        if (b >= 0 && b < static_cast<int>(chosen.size()))
+        {
+            chosen[b] = 1;
+            look.outlineColour[b] = SELECTED_COLOUR;
+        }
+    const std::vector<ParticleWorld::Particle> &points = world.particles();
+    for (const ParticleBody &body : made.bodies)
+        for (const std::array<int, 3> &t : body.triangles)
+        {
+            const ParticleWorld::Particle &p0 = points[t[0]];
+            if (p0.body < 0 || p0.body >= static_cast<int>(chosen.size()) || !chosen[p0.body] || p0.gone ||
+                p0.body != points[t[1]].body || p0.body != points[t[2]].body || !world.linked(t[0], t[1]) ||
+                !world.linked(t[1], t[2]) || !world.linked(t[2], t[0]))
+                continue;
+            look.filled.insert(look.filled.end(), t.begin(), t.end());
+        }
     return look;
+}
+
+// ---------------------------------------------------------------------------
+// pick, particleAt, toScreen — see the header (MapView's): the camera's ray
+// through the pixel's centre in its samples (`sampling` to a pixel), one
+// unit ahead per unit of depth.
+// ---------------------------------------------------------------------------
+bool View::pick(const Surface &surface, float x, float y, Surface::Place &at, float &depth) const
+{
+    const float sx = (x + 0.5f) * sampling, sy = (y + 0.5f) * sampling;
+    const glm::vec3 dir = -cam.back + cam.right * ((sx - cam.centreX) / cam.focal) +
+                          cam.up * ((cam.centreY - sy) / cam.focal);
+    return surface.pick(cam.eye, dir, at, depth, cam.nearZ);
+}
+
+int View::particleAt(const ParticleWorld &world, const ParticleSpace &space, float x, float y, float reachPixels,
+                     bool hit, float depth) const
+{
+    const float sx = (x + 0.5f) * sampling, sy = (y + 0.5f) * sampling;
+    int found = -1;
+    float nearest = 1e30f;
+    const std::vector<ParticleWorld::Particle> &points = world.particles();
+    for (size_t i = 0; i < points.size(); i++)
+    {
+        if (points[i].gone)
+            continue;
+        const glm::vec3 v = cam.toView(space.position(points[i].at));
+        if (v.z <= cam.nearZ || (hit && v.z > depth * 1.01f + points[i].radius))
+            continue;
+        const float px = cam.centreX + cam.focal * v.x / v.z, py = cam.centreY - cam.focal * v.y / v.z;
+        const float d2 = (px - sx) * (px - sx) + (py - sy) * (py - sy);
+        const float reach = std::max(reachPixels * sampling, 0.5f * points[i].radius * cam.focal / v.z);
+        if (d2 <= reach * reach && d2 < nearest)
+        {
+            nearest = d2;
+            found = static_cast<int>(i);
+        }
+    }
+    return found;
+}
+
+bool View::toScreen(glm::vec3 p, float &x, float &y) const
+{
+    const glm::vec3 v = cam.toView(p);
+    if (v.z <= cam.nearZ)
+        return false;
+    x = (cam.centreX + cam.focal * v.x / v.z) / sampling - 0.5f;
+    y = (cam.centreY - cam.focal * v.y / v.z) / sampling - 0.5f;
+    return true;
 }
 
 // The level's edge, LINE_THICK ribbons, for the camera now.
@@ -638,6 +709,22 @@ void View::edgeTriangles(std::vector<Vertex> &out) const
 {
     for (const std::array<int, 2> &e : openEdges)
         ribbon(out, positions[e[0]], positions[e[1]], LEVEL_EDGE, LINE_THICK);
+}
+
+// The grab's pull (drawn over the bodies): a line, and a dot at the point
+// pulled to (MapView's, a few pixels across).
+void View::grabTriangles(std::vector<Vertex> &out) const
+{
+    if (grabbing)
+    {
+        ribbon(out, grabFrom, grabTo, GRAB_COLOUR, LINE_NORMAL);
+        const float z = cam.toView(grabTo).z;
+        if (z > cam.nearZ)
+        {
+            const float half = 0.5f * DOT_PIXELS * 2.0f * sampling * z / cam.focal;
+            ribbon(out, grabTo - cam.right * half, grabTo + cam.right * half, GRAB_COLOUR, 2.0f * DOT_PIXELS);
+        }
+    }
 }
 
 // The pictures `sampling` times the window's size: the surface pass's
@@ -697,9 +784,11 @@ void View::draw(WGPUTextureView target, int w, int h, GpuPhysics &gpu, const Par
     unsigned unusedName = 0;
     int bodyVertices = 0;
     WGPUBuffer bodies = nullptr;
-    if (world.gpu)
+    // (On the GPU while its world is current; else, as after bodies were
+    // removed while paused, made here from the world as fetched.)
+    if (world.gpu && world.gpuCurrent())
     {
-        if (world.gpuCurrent() && gpu.drawBodies(look, unusedName, bodyVertices) && bodyVertices > 0)
+        if (gpu.drawBodies(look, unusedName, bodyVertices) && bodyVertices > 0)
             bodies = static_cast<WebGpuDevice *>(gpu.gpuDevice())->buffer(BODY_VERTICES);
     }
     else
@@ -727,6 +816,8 @@ void View::draw(WGPUTextureView target, int w, int h, GpuPhysics &gpu, const Par
     // The level's edge.
     std::vector<Vertex> edge;
     edgeTriangles(edge);
+    const uint32_t levelVertices = static_cast<uint32_t>(edge.size());
+    grabTriangles(edge);
     const size_t edgeBytes = edge.size() * sizeof(Vertex);
     if (edgeBytes > edgeCapacity)
     {
@@ -809,15 +900,20 @@ void View::draw(WGPUTextureView target, int w, int h, GpuPhysics &gpu, const Par
         wgpuRenderPassEncoderDraw(pass, surfaceVertices, 1, 0, 0);
     }
     wgpuRenderPassEncoderSetPipeline(pass, flatPipeline);
-    if (!edge.empty())
+    if (levelVertices > 0)
     {
         wgpuRenderPassEncoderSetVertexBuffer(pass, 0, edgeBuffer, 0, edgeBytes);
-        wgpuRenderPassEncoderDraw(pass, static_cast<uint32_t>(edge.size()), 1, 0, 0);
+        wgpuRenderPassEncoderDraw(pass, levelVertices, 1, 0, 0);
     }
     if (bodies)
     {
         wgpuRenderPassEncoderSetVertexBuffer(pass, 0, bodies, 0, static_cast<uint64_t>(bodyVertices) * 16);
         wgpuRenderPassEncoderDraw(pass, static_cast<uint32_t>(bodyVertices), 1, 0, 0);
+    }
+    if (edge.size() > levelVertices)
+    {
+        wgpuRenderPassEncoderSetVertexBuffer(pass, 0, edgeBuffer, 0, edgeBytes);
+        wgpuRenderPassEncoderDraw(pass, static_cast<uint32_t>(edge.size()) - levelVertices, 1, levelVertices, 0);
     }
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);

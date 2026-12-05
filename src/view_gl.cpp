@@ -361,14 +361,18 @@ void View::drawGl(int w, int h, const ParticleWorld &world, const ParticleSpace 
     float mvp[16];
     cameraMatrix(cam, glm::length(cam.eye - centre) + 1.01f * radius, tw, th, mvp);
 
-    // The frame's triangles: the level's edge, then the bodies made here.
-    std::vector<Vertex> edge;
+    // The frame's triangles: the level's edge, the bodies made here, the
+    // grab's pull.
+    std::vector<Vertex> edge, grab;
     edgeTriangles(edge);
+    grabTriangles(grab);
     meshBodies(world, space, makeLook(world, made), mesh);
     std::vector<BodyVertex> frame(edge.size() + mesh.size());
     for (size_t k = 0; k < edge.size(); k++)
         frame[k] = {edge[k].x, edge[k].y, edge[k].z, edge[k].colour};
     std::copy(mesh.begin(), mesh.end(), frame.begin() + static_cast<long>(edge.size()));
+    for (const Vertex &v : grab)
+        frame.push_back({v.x, v.y, v.z, v.colour});
 
     // 1. The surface: each sample its lit colour or its laid shape, nothing
     // (alpha 0) where it is not.

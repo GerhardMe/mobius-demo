@@ -1,6 +1,8 @@
 #include "mobius/gpu/webgpu_device.hpp"
 #include "mobius/mobius.hpp"
+#include "look.hpp"
 #include "view.hpp"
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -8,6 +10,7 @@
 #include <emscripten/html5.h>
 #include <memory>
 #include <string>
+#include <utility>
 #include <webgpu/webgpu.h>
 
 using namespace mobius;
@@ -16,14 +19,22 @@ using namespace mobius;
 // The demo: a scene (?scene=NAME at first, from assets/scenes; break by default)
 // stepped on the GPU through the browser's WebGPU and drawn as Saddle draws
 // it (View), on the page's canvas, a frame each time the browser paints.
-// Drag turns the camera (left or middle button), right drag moves it, the
-// wheel zooms; the page (web/ui.js) has the rest: scenes (demo_load), the
-// physics on the GPU or the CPU (demo_physics), pause and the mesh
-// (demo_toggle), and their keys.
+// The page (web/ui.js) has the input (pointer events: mouse, touch, pen;
+// the keys) and calls in: scenes (demo_load), the physics on the GPU or
+// the CPU (demo_physics), pause and the mesh (demo_toggle), the camera
+// (demo_camera), and what the pointer does to bodies, as Saddle's editor:
+// the body under a point (demo_body_at), grabbed and dragged (demo_grab,
+// demo_aim, demo_let_go: Mobius's Grab), selected by a click or a box
+// (demo_select, demo_box, demo_clear), deleted (demo_delete).
 //
 // Setting up waits for the browser (the adapter, the device, the
 // pipelines: JSPI hands it its turn meanwhile); a frame never waits (the
-// breaks are read when they are back: GpuPhysics::waitForBreaks off).
+// breaks are read when they are back: GpuPhysics::waitForBreaks off; what
+// is read, the particles under the pointer, the grab's strain, is the step
+// before's copy: ParticleWorld::lateReads). Only the JSPI exports
+// (demo_physics, demo_load, demo_delete) may wait: removing a body fetches
+// the GPU's world. While one waits (switching) the frames and the other
+// exports do nothing.
 // ---------------------------------------------------------------------------
 namespace
 {
@@ -51,9 +62,11 @@ struct Demo
     // Switching the physics between the GPU and the CPU, or loading a scene
     // (frames neither step nor draw meanwhile).
     bool switching = false;
-    // Dragging: the button held and where the mouse was.
-    int button = -1;
-    double lastX = 0.0, lastY = 0.0;
+    // The pointer's work: a body held (grab: aimed at the surface under
+    // the pointer, eased and, paused, stepped alone each frame) and the
+    // bodies selected (ids).
+    Grab grab;
+    std::vector<int> selected;
     // What the page shows: frames and their time since it last said.
     int frames = 0;
     double since = 0.0, stepMs = 0.0;
@@ -219,12 +232,23 @@ bool frame(double now, void *)
         return true;
     fitCanvas();
     const double started = emscripten_get_now();
+    if (demo.grab.holding())
+    {
+        demo.grab.ease(*demo.world);
+        if (demo.paused)
+            demo.grab.stepAlone(*demo.world, 1.0f / 60.0f);
+    }
     if (!demo.paused)
     {
         demo.world->step(1.0f / 60.0f);
         demo.stepped++;
     }
     demo.stepMs += emscripten_get_now() - started;
+    // The grab's pull drawn from where the held particle was a step before.
+    demo.view.grabbing = demo.grab.holding();
+    if (demo.view.grabbing)
+        demo.view.grabFrom = demo.scene->space->position(std::as_const(*demo.world).particles()[demo.grab.particle()].at);
+    demo.view.selected = demo.selected;
     WGPUSurfaceTexture texture = WGPU_SURFACE_TEXTURE_INIT;
     if (demo.onGl)
         demo.view.drawGl(demo.width, demo.height, *demo.world, *demo.scene->space, demo.made);
@@ -262,6 +286,39 @@ bool frame(double now, void *)
     return true;
 }
 
+// The bodies there are (each made one, its pieces counted as one: their
+// roots among the particles not removed) and their particles.
+void count(int &bodies, int &particles)
+{
+    const std::vector<ParticleWorld::Particle> &points = std::as_const(*demo.world).particles();
+    std::vector<char> seen(std::max(0, demo.world->bodyCount()), 0);
+    bodies = particles = 0;
+    for (const ParticleWorld::Particle &p : points)
+        if (!p.gone)
+        {
+            particles++;
+            const int root = demo.world->rootOf(p.body);
+            if (root >= 0 && root < static_cast<int>(seen.size()) && !seen[root])
+            {
+                seen[root] = 1;
+                bodies++;
+            }
+        }
+}
+
+// The page told how many bodies are selected (its delete button).
+void selectionChanged()
+{
+    EM_ASM({ if (window.mobiusSelected) window.mobiusSelected($0); }, static_cast<int>(demo.selected.size()));
+}
+
+// A point given by the page (CSS pixels from the canvas's top left) in the
+// canvas's pixels.
+float pixels(float css) { return css * static_cast<float>(emscripten_get_device_pixel_ratio()); }
+
+// Whether the world is there to be pointed at (loaded, not switching).
+bool pointable() { return demo.world && !demo.switching; }
+
 // A scene loaded (assets/scenes/NAME.json): its world, its physics on the
 // GPU (where there is one; on it if onGpu), the view on its surface; the
 // page told what it holds. Waits for the GPU (the physics' pipelines): from
@@ -277,12 +334,16 @@ bool loadScene(const std::string &name, bool onGpu)
         say("Could not load " + path);
         return false;
     }
+    demo.grab.forget();
+    demo.selected.clear();
+    selectionChanged();
     demo.world.reset();
     demo.gpu.reset();
     demo.scene = std::move(scene);
     demo.name = name;
     demo.world = std::make_unique<ParticleWorld>(*demo.scene->space);
     demo.world->pool = demo.pool.get();
+    demo.world->lateReads = true;
     if (!demo.onGl)
     {
         demo.gpu = std::make_unique<GpuPhysics>();
@@ -303,47 +364,13 @@ bool loadScene(const std::string &name, bool onGpu)
     demo.view.setSurface(demo.scene->surface, demo.scene->laid);
     demo.frames = 0;
     demo.stepMs = 0.0;
+    int bodies = 0, particles = 0;
+    count(bodies, particles);
     EM_ASM({ if (window.mobiusScene) window.mobiusScene(UTF8ToString($0), $1, $2, UTF8ToString($3)); }, name.c_str(),
-           static_cast<int>(demo.made.bodies.size()), static_cast<int>(demo.world->particles().size()),
-           demo.scene->surfaceFile.c_str());
+           bodies, particles, demo.scene->surfaceFile.c_str());
     return true;
 }
 
-bool mouseDown(int, const EmscriptenMouseEvent *e, void *)
-{
-    demo.button = e->button;
-    demo.lastX = e->clientX;
-    demo.lastY = e->clientY;
-    return true;
-}
-
-bool mouseUp(int, const EmscriptenMouseEvent *, void *)
-{
-    demo.button = -1;
-    return false;
-}
-
-bool mouseMove(int, const EmscriptenMouseEvent *e, void *)
-{
-    if (demo.button < 0)
-        return false;
-    const double ratio = emscripten_get_device_pixel_ratio();
-    const float dx = static_cast<float>((e->clientX - demo.lastX) * ratio);
-    const float dy = static_cast<float>((e->clientY - demo.lastY) * ratio);
-    demo.lastX = e->clientX;
-    demo.lastY = e->clientY;
-    if (demo.button == 2)
-        demo.view.pan(dx, dy);
-    else
-        demo.view.orbit(dx, dy);
-    return true;
-}
-
-bool wheel(int, const EmscriptenWheelEvent *e, void *)
-{
-    demo.view.zoomBy(e->deltaY < 0 ? 1.0f : -1.0f);
-    return true;
-}
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -389,6 +416,209 @@ extern "C" EMSCRIPTEN_KEEPALIVE int demo_toggle(int what)
     if (what == 1)
         return demo.view.debug = !demo.view.debug;
     return 0;
+}
+
+// ---------------------------------------------------------------------------
+// demo_camera — the camera moved by the page's pointer: 0 turned (a drag of
+// a, b CSS pixels), 1 moved along the screen (likewise), 2 zoomed (a: steps
+// of the wheel, fractions for a pinch; positive closer).
+// ---------------------------------------------------------------------------
+extern "C" EMSCRIPTEN_KEEPALIVE void demo_camera(int what, float a, float b)
+{
+    if (what == 0)
+        demo.view.orbit(pixels(a), pixels(b));
+    else if (what == 1)
+        demo.view.pan(pixels(a), pixels(b));
+    else if (what == 2)
+        demo.view.zoomBy(a);
+}
+
+// ---------------------------------------------------------------------------
+// demo_body_at — the particle under a point of the canvas (CSS pixels), on
+// the last frame's picture: within reach CSS pixels of it (or its dot),
+// not behind the surface; -1 if none. Read as the step before left it.
+// ---------------------------------------------------------------------------
+extern "C" EMSCRIPTEN_KEEPALIVE int demo_body_at(float x, float y, float reach)
+{
+    if (!pointable())
+        return -1;
+    Surface::Place place;
+    float depth = 0.0f;
+    const bool hit = demo.view.pick(demo.scene->surface, pixels(x), pixels(y), place, depth);
+    return demo.view.particleAt(*demo.world, *demo.scene->space, pixels(x), pixels(y), pixels(reach), hit, depth);
+}
+
+// The surface point under a point of the canvas (CSS pixels); false if none.
+static bool surfaceAt(float x, float y, SpacePoint &out)
+{
+    Surface::Place place;
+    float depth = 0.0f;
+    if (!demo.view.pick(demo.scene->surface, pixels(x), pixels(y), place, depth))
+        return false;
+    out = {place.triangle, demo.scene->surface.chartPoint(place)};
+    demo.view.grabTo = demo.scene->surface.position(place);
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// demo_grab, demo_aim, demo_let_go — a particle (demo_body_at's) grabbed,
+// pulled to the surface under the pointer (x, y: CSS pixels; whole: the
+// whole body, not turning), then to where it moves, then let go (paused,
+// or the whole body: it stays). Nothing waits (Grab). demo_grab says
+// whether it holds.
+// ---------------------------------------------------------------------------
+extern "C" EMSCRIPTEN_KEEPALIVE int demo_grab(int particle, float x, float y, int whole)
+{
+    if (!pointable())
+        return 0;
+    const std::vector<ParticleWorld::Particle> &points = std::as_const(*demo.world).particles();
+    if (particle < 0 || particle >= static_cast<int>(points.size()) || points[particle].gone)
+        return 0;
+    SpacePoint target = points[particle].at;
+    if (!surfaceAt(x, y, target))
+        demo.view.grabTo = demo.scene->space->position(target);
+    demo.grab.start(*demo.world, particle, target, whole != 0);
+    return demo.grab.holding() ? 1 : 0;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void demo_aim(float x, float y)
+{
+    SpacePoint target;
+    if (pointable() && demo.grab.holding() && surfaceAt(x, y, target))
+        demo.grab.aim(*demo.world, target);
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void demo_let_go()
+{
+    if (pointable())
+        demo.grab.release(*demo.world, demo.paused);
+}
+
+// ---------------------------------------------------------------------------
+// demo_select, demo_box, demo_clear — the selection: a click on a particle
+// (-1: on nothing) selects its body, or adds it (add: shift); a click on
+// nothing clears it unless adding. A box (CSS pixels, any two corners)
+// selects every body with a particle in it on the last frame's picture
+// (adding: to what was selected). Each returns how many are selected.
+// ---------------------------------------------------------------------------
+extern "C" EMSCRIPTEN_KEEPALIVE int demo_select(int particle, int add)
+{
+    if (!pointable())
+        return static_cast<int>(demo.selected.size());
+    const std::vector<ParticleWorld::Particle> &points = std::as_const(*demo.world).particles();
+    const bool onBody = particle >= 0 && particle < static_cast<int>(points.size()) && !points[particle].gone;
+    if (!add)
+        demo.selected.clear();
+    if (onBody && std::find(demo.selected.begin(), demo.selected.end(), points[particle].body) == demo.selected.end())
+        demo.selected.push_back(points[particle].body);
+    selectionChanged();
+    return static_cast<int>(demo.selected.size());
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int demo_box(float x0, float y0, float x1, float y1, int add)
+{
+    if (!pointable())
+        return static_cast<int>(demo.selected.size());
+    if (!add)
+        demo.selected.clear();
+    const float bx0 = pixels(std::min(x0, x1)), bx1 = pixels(std::max(x0, x1));
+    const float by0 = pixels(std::min(y0, y1)), by1 = pixels(std::max(y0, y1));
+    const std::vector<ParticleWorld::Particle> &points = std::as_const(*demo.world).particles();
+    for (const ParticleWorld::Particle &p : points)
+    {
+        float x, y;
+        if (!p.gone && demo.view.toScreen(demo.scene->space->position(p.at), x, y) && x >= bx0 && x <= bx1 &&
+            y >= by0 && y <= by1 && std::find(demo.selected.begin(), demo.selected.end(), p.body) == demo.selected.end())
+            demo.selected.push_back(p.body);
+    }
+    selectionChanged();
+    return static_cast<int>(demo.selected.size());
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int demo_clear()
+{
+    demo.selected.clear();
+    selectionChanged();
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// demo_delete — the selected bodies removed (none selected: the body under
+// the point x, y, CSS pixels; x < 0: none); a held one let go first. A
+// JSPI export: removing fetches the GPU's world (waits). The page told the
+// counts anew (mobiusCounts). Returns how many were removed.
+// ---------------------------------------------------------------------------
+extern "C" EMSCRIPTEN_KEEPALIVE int demo_delete(float x, float y)
+{
+    if (!pointable())
+        return 0;
+    std::vector<int> doomed = demo.selected;
+    if (doomed.empty() && x >= 0.0f)
+    {
+        const int particle = demo_body_at(x, y, look::GRAB_PIXELS);
+        if (particle >= 0)
+            doomed.push_back(std::as_const(*demo.world).particles()[particle].body);
+    }
+    if (doomed.empty())
+        return 0;
+    demo.switching = true;
+    for (int body : doomed)
+    {
+        if (demo.grab.holding() && demo.grab.heldBody() == body)
+            demo.grab.forget();
+        demo.world->removeBody(body);
+    }
+    demo.switching = false;
+    demo.selected.clear();
+    selectionChanged();
+    int bodies = 0, particles = 0;
+    count(bodies, particles);
+    EM_ASM({ if (window.mobiusCounts) window.mobiusCounts($0, $1); }, bodies, particles);
+    return static_cast<int>(doomed.size());
+}
+
+// ---------------------------------------------------------------------------
+// demo_where — for the checks (tools/input-check.mjs): where a body (by id)
+// is, as the page's window.mobiusWhere: its particle nearest its middle on
+// the canvas (CSS pixels; -1 if behind the camera), its middle in level
+// units, and how many particles it has left. Returns that count.
+// ---------------------------------------------------------------------------
+extern "C" EMSCRIPTEN_KEEPALIVE int demo_where(int body)
+{
+    if (!pointable())
+        return 0;
+    const std::vector<ParticleWorld::Particle> &points = std::as_const(*demo.world).particles();
+    glm::vec3 middle(0.0f);
+    int n = 0;
+    for (const ParticleWorld::Particle &p : points)
+        if (p.body == body && !p.gone)
+        {
+            middle += demo.scene->space->position(p.at);
+            n++;
+        }
+    float x = -1.0f, y = -1.0f;
+    if (n > 0)
+    {
+        middle /= static_cast<float>(n);
+        float best = 1e30f;
+        for (const ParticleWorld::Particle &p : points)
+            if (p.body == body && !p.gone)
+            {
+                const glm::vec3 at = demo.scene->space->position(p.at);
+                const float d = glm::length(at - middle);
+                float px, py;
+                if (d < best && demo.view.toScreen(at, px, py))
+                {
+                    best = d;
+                    x = px;
+                    y = py;
+                }
+            }
+    }
+    const float ratio = static_cast<float>(emscripten_get_device_pixel_ratio());
+    EM_ASM({ window.mobiusWhere = ({ x: $0, y: $1, middle: [$2, $3, $4], particles: $5 }); }, x < 0.0f ? -1.0f : x / ratio,
+           y < 0.0f ? -1.0f : y / ratio, middle.x, middle.y, middle.z, n);
+    return n;
 }
 
 int main()
@@ -452,10 +682,6 @@ int main()
             demo.view.focus(middle / static_cast<float>(demo.made.bodies[0].particles.size()), close);
         }
     }
-    emscripten_set_mousedown_callback("#canvas", nullptr, true, mouseDown);
-    emscripten_set_mouseup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, true, mouseUp);
-    emscripten_set_mousemove_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, true, mouseMove);
-    emscripten_set_wheel_callback("#canvas", nullptr, true, wheel);
     emscripten_request_animation_frame_loop(frame, nullptr);
     EM_ASM({ window.mobiusReady = true; });
     return 0;

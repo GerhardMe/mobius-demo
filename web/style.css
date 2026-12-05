@@ -124,6 +124,16 @@ label { display: flex; align-items: center; gap: 0.6em; cursor: pointer; }
 .btn:hover { color: var(--accent); }
 .btn:active { border-width: 2px; padding: 1px 5px; }
 .btn.on { color: var(--accent); }
+.btn.hidden { display: none; }
+
+/* The box drawn to select bodies (over the canvas, the pointer's). */
+#selectBox {
+    position: absolute;
+    border: 1px solid var(--accent);
+    background: rgba(255, 214, 90, 0.08);
+    pointer-events: none;
+}
+#selectBox.hidden { display: none; }
 
 /* ---------- small screens ---------- */
 

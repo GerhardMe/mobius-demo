@@ -27,10 +27,21 @@ nix develop
 make serve          # http://localhost:8000/ (reloads itself on each build)
 ```
 
-The Scene window (the status bar's Scene) picks a scene, restarts, pauses;
-the status bar switches the physics. Drag turns the
-camera, right drag moves it, the wheel zooms; G the mesh, R the camera back,
-Space pause, P GPU or CPU. `?scene=NAME` and `?physics=cpu` start there.
+The Scene window (the status bar's Scene) picks a scene, restarts, pauses,
+deletes what is selected; the status bar switches the physics. As in Saddle:
+
+| | mouse | touch |
+| --- | --- | --- |
+| grab a body (drag it along the surface) | drag from it (shift: the whole body, not turning) | one finger from it |
+| select a body | click it (shift adds; on nothing: none) | tap it (on nothing: none) |
+| select by a box | shift + drag from nothing | long press on nothing, then drag |
+| delete | Delete or Backspace (nothing selected: the body under the cursor) | the Scene window's delete |
+| turn the camera | drag from nothing (or middle drag) | one finger from nothing |
+| move it, zoom | right drag, the wheel | two fingers: together, pinch |
+
+Esc clears the selection, G the mesh, Space pause, P GPU
+or CPU. A body is grabbed while paused too (it alone moves). `?scene=NAME`
+and `?physics=cpu` start there.
 
 To try WebGPU on Linux: `chromium --enable-unsafe-webgpu --enable-features=Vulkan --use-angle=vulkan`.
 
@@ -53,7 +64,10 @@ takes a picture in headless Chromium on the real GPU (`NOWEBGPU=1`: the
 WebGL2 fallback, `PHYSICS=cpu`: the CPU's physics), to set beside Saddle's
 `--view-save`. `node tools/page-shot.mjs URL OUT.png [SECONDS] [WxH]` takes
 the whole page (UI and canvas) through DevTools, printing its console
-(`--no-jspi`: as a browser without JSPI). `?nojspi=1` loads the build
+(`--no-jspi`: as a browser without JSPI). `node tools/input-check.mjs
+URL OUTDIR [--touch] [--no-webgpu] [--flip]` drives the pointer (DevTools'
+mouse and touch events): grabs, selects, deletes, turns the camera,
+printing where bodies went and pictures of each step. `?nojspi=1` loads the build
 without JSPI anywhere. `?flip=SECONDS` switches
 the physics there and back.
 
@@ -62,13 +76,13 @@ the physics there and back.
 | | |
 | --- | --- |
 | `mobius/` | the library (a submodule) |
-| `src/main.cpp` | the program: WebGPU or WebGL2, the scene, the frame loop, the mouse |
+| `src/main.cpp` | the program: WebGPU or WebGL2, the scene, the frame loop, what the pointer does (grab, select, delete) |
 | `src/view.cpp`, `src/view_gl.cpp` | the map drawn as Saddle draws it, on WebGPU and WebGL2 |
 | `src/look.hpp` | Saddle's numbers for the look |
 | `web/` | the page (`index.html`, `style.css`, `ui.js`) and its icons |
 | `assets/` | the scenes, their surface and drawings (Mobius ships none) |
 | `cache/` | the scenes' objects laid out (`make cache` after changing a scene: natively, by Mobius's mobius-check) |
 | `scripts/server/` | the VPS's hook and unit |
-| `tools/` | the server and the picture script |
+| `tools/` | the server, the picture scripts, the pointer's check |
 
 MIT (`LICENSE`).

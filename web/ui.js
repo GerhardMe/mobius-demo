@@ -4,8 +4,11 @@
 // The demo (demo.js, Mobius) calls in: mobiusLoading with what it is doing
 // while it starts or loads a scene, mobiusScene when a scene has loaded,
 // mobiusStatus once a second, mobiusSay with news, mobiusReady when it
-// runs; and is called: _demo_load and _demo_physics (they may wait for the
-// GPU), _demo_toggle (pause, mesh).
+// runs, mobiusSelected when the selection changes, mobiusCounts when
+// bodies were deleted; and is called: _demo_load, _demo_physics and
+// _demo_delete (they may wait for the GPU), _demo_toggle (pause, mesh),
+// the pointer's (_demo_camera, _demo_body_at, _demo_grab, _demo_aim,
+// _demo_let_go, _demo_select, _demo_box, _demo_clear).
 "use strict";
 
 const $ = id => document.getElementById(id);
@@ -187,6 +190,173 @@ function windowed(win) {
     win.querySelector(".appClose").addEventListener("click", () => win.classList.add("hidden"));
 }
 
+// ------------------ the pointer: camera, grab, select ------------------
+
+// Mouse, touch and pen alike (pointer events), as Saddle's editor does
+// with the mouse: a press on a body and a drag (DRAG pixels) grabs it
+// (shift: the whole body, not turning); a click selects it (shift adds; on
+// nothing clears); a drag on nothing turns the camera, with shift draws a
+// box selecting the bodies with a particle in it; right drag moves the
+// camera, the wheel zooms. Touch: one finger as the left button; a tap
+// selects; two fingers pinch to zoom and move together to pan; a long
+// press on nothing (LONG_PRESS) then a drag draws the box. Points go to the
+// demo in CSS pixels from the canvas's top left.
+const DRAG = { mouse: 4, touch: 8, pen: 6 }, REACH = { mouse: 12, touch: 24, pen: 16 };
+const LONG_PRESS = 500; // ms
+const ZOOM_STEP = 1.15; // the view's, a wheel step
+const canvas = $("canvas"), box = $("selectBox");
+const pointers = new Map(); // pointer id → its point now
+// The gesture: mode "" none, "press" (down, not yet moved far: a click, a
+// grab, a turn or a box to be), "grab", "turn", "move", "box", "pinch",
+// "done" (the rest of a pinch: ignored until every finger is up).
+const gesture = { mode: "", id: -1, type: "mouse", x0: 0, y0: 0, particle: -1, shift: false, timer: 0,
+                  distance: 0, mx: 0, my: 0 };
+let hover = { x: -1, y: -1 }; // the mouse over the canvas (for Delete)
+
+const at = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+const call = (name, ...args) => (ready() ? Module["_" + name](...args) : 0);
+
+function showBox(x0, y0, x1, y1) {
+    box.classList.remove("hidden");
+    Object.assign(box.style, { left: Math.min(x0, x1) + "px", top: Math.min(y0, y1) + "px",
+                               width: Math.abs(x1 - x0) + "px", height: Math.abs(y1 - y0) + "px" });
+}
+
+// Two fingers: their distance and middle.
+function pinchOf() {
+    const [a, b] = [...pointers.values()];
+    return { distance: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+}
+
+function endGesture() {
+    clearTimeout(gesture.timer);
+    if (gesture.mode === "grab") call("demo_let_go");
+    box.classList.add("hidden");
+    canvas.style.cursor = "";
+    gesture.mode = pointers.size > 0 ? "done" : "";
+}
+
+canvas.addEventListener("pointerdown", e => {
+    if (!ready()) return;
+    const p = at(e);
+    pointers.set(e.pointerId, p);
+    canvas.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    if (pointers.size === 2 && e.pointerType !== "mouse" && ["press", "turn", "box"].includes(gesture.mode)) {
+        // A second finger: the first's press forgotten, a pinch.
+        clearTimeout(gesture.timer);
+        box.classList.add("hidden");
+        Object.assign(gesture, { mode: "pinch" }, pinchOf());
+        return;
+    }
+    if (pointers.size > 1 || gesture.mode) return; // (more fingers while grabbing or pinching)
+    Object.assign(gesture, { id: e.pointerId, type: e.pointerType, x0: p.x, y0: p.y, shift: e.shiftKey, particle: -1 });
+    if (e.pointerType === "mouse" && e.button !== 0) {
+        gesture.mode = e.button === 2 ? "move" : "turn";
+        return;
+    }
+    gesture.mode = "press";
+    gesture.particle = call("demo_body_at", p.x, p.y, REACH[e.pointerType] || 12);
+    if (e.pointerType !== "mouse" && gesture.particle < 0)
+        gesture.timer = setTimeout(() => {
+            if (gesture.mode !== "press") return;
+            gesture.mode = "box";
+            showBox(gesture.x0, gesture.y0, gesture.x0, gesture.y0);
+            if (navigator.vibrate) navigator.vibrate(20);
+        }, LONG_PRESS);
+});
+
+canvas.addEventListener("pointermove", e => {
+    const p = at(e);
+    if (e.pointerType === "mouse") hover = p;
+    if (!pointers.has(e.pointerId)) return hoverOver(p, e.pointerType);
+    const last = pointers.get(e.pointerId);
+    pointers.set(e.pointerId, p);
+    if (gesture.mode === "pinch") {
+        if (pointers.size < 2) return;
+        const now = pinchOf();
+        if (gesture.distance > 0 && now.distance > 0) call("demo_camera", 2, Math.log(now.distance / gesture.distance) / Math.log(ZOOM_STEP), 0);
+        call("demo_camera", 1, now.mx - gesture.mx, now.my - gesture.my);
+        Object.assign(gesture, now);
+        return;
+    }
+    if (e.pointerId !== gesture.id) return;
+    if (gesture.mode === "press" && Math.hypot(p.x - gesture.x0, p.y - gesture.y0) >= (DRAG[gesture.type] || 4)) {
+        clearTimeout(gesture.timer);
+        if (gesture.particle >= 0 && call("demo_grab", gesture.particle, p.x, p.y, gesture.shift ? 1 : 0)) {
+            gesture.mode = "grab";
+            canvas.style.cursor = "grabbing";
+        } else if (gesture.particle < 0 && gesture.shift) {
+            gesture.mode = "box";
+        } else {
+            gesture.mode = "turn";
+            call("demo_camera", 0, p.x - gesture.x0, p.y - gesture.y0);
+            return;
+        }
+    }
+    if (gesture.mode === "grab") call("demo_aim", p.x, p.y);
+    else if (gesture.mode === "turn") call("demo_camera", 0, p.x - last.x, p.y - last.y);
+    else if (gesture.mode === "move") call("demo_camera", 1, p.x - last.x, p.y - last.y);
+    else if (gesture.mode === "box") showBox(gesture.x0, gesture.y0, p.x, p.y);
+});
+
+function pointerUp(e) {
+    if (!pointers.has(e.pointerId)) return;
+    const p = pointers.get(e.pointerId);
+    pointers.delete(e.pointerId);
+    if (gesture.mode === "pinch" || gesture.mode === "done") {
+        if (pointers.size === 0) gesture.mode = "";
+        else gesture.mode = "done";
+        return;
+    }
+    if (e.pointerId !== gesture.id) return;
+    if (gesture.mode === "press" && e.type === "pointerup")
+        call("demo_select", gesture.particle, gesture.shift ? 1 : 0); // a click, a tap
+    else if (gesture.mode === "box" && e.type === "pointerup")
+        call("demo_box", gesture.x0, gesture.y0, p.x, p.y, gesture.shift ? 1 : 0);
+    endGesture();
+}
+canvas.addEventListener("pointerup", pointerUp);
+canvas.addEventListener("pointercancel", pointerUp);
+
+// Over a body the cursor says it can be grabbed (looked for once a frame
+// at most: the surface's pick costs a millisecond or two).
+let hoverAsked = false;
+function hoverOver(p, type) {
+    if (type !== "mouse" || hoverAsked || gesture.mode) return;
+    hoverAsked = true;
+    requestAnimationFrame(() => {
+        hoverAsked = false;
+        if (!gesture.mode) canvas.style.cursor = call("demo_body_at", hover.x, hover.y, REACH.mouse) >= 0 ? "grab" : "";
+    });
+}
+canvas.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hover = { x: -1, y: -1 }; });
+
+canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    call("demo_camera", 2, e.deltaY < 0 ? 1 : -1, 0);
+}, { passive: false });
+
+window.mobiusSelected = n => {
+    $("delete").classList.toggle("hidden", n === 0);
+};
+window.mobiusCounts = (bodies, particles) => {
+    Object.assign(state, { bodies, particles });
+    showStatus();
+};
+
+// Deletes what is selected (or, with nothing selected, the body under the
+// mouse); it may wait for the GPU (the world fetched).
+async function deleteBodies(x = -1, y = -1) {
+    if (!ready()) return;
+    if (gesture.mode === "grab") endGesture();
+    try {
+        await Module._demo_delete(x, y);
+    } catch (e) {
+        console.warn("deleting: " + e);
+    }
+}
+
 // ------------------ wiring ------------------
 
 for (const [name, about] of SCENES) {
@@ -202,10 +372,13 @@ $("sceneToggle").addEventListener("click", () => $("sceneWindow").classList.togg
 $("physicsToggle").addEventListener("click", togglePhysics);
 $("restart").addEventListener("click", () => state.scene && loadScene(state.scene));
 $("pause").addEventListener("click", () => { state.paused = toggle(0) === 1; showStatus(); });
+$("delete").addEventListener("click", () => deleteBodies());
 $("mesh").addEventListener("change", () => { $("mesh").checked = toggle(1) === 1; });
 window.addEventListener("keydown", e => {
     if (e.target.closest("input")) return;
-    if (e.code === "KeyP") togglePhysics();
+    if (e.code === "Delete" || e.code === "Backspace") { deleteBodies(hover.x, hover.y); e.preventDefault(); }
+    else if (e.code === "Escape") call("demo_clear");
+    else if (e.code === "KeyP") togglePhysics();
     else if (e.code === "Space") { state.paused = toggle(0) === 1; showStatus(); e.preventDefault(); }
     else if (e.code === "KeyG") $("mesh").checked = toggle(1) === 1;
 });
