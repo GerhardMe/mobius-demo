@@ -9,7 +9,8 @@
 //
 // URL: the page with its scene and physics (?scene=break&physics=cpu).
 // Chromium gets the real GPU through Vulkan unless --no-webgpu (the WebGL2
-// fallback). --flip: the physics switched while a body is held. The page's
+// fallback; GPU=intel, the default, or nvidia: the card its whole GPU
+// process uses). --flip: the physics switched while a body is held. The page's
 // console and its errors are printed. Inside nix develop, the page served
 // (tools/serve.mjs).
 import { spawn } from 'node:child_process';
@@ -27,8 +28,15 @@ const port = 9300 + Math.floor(Math.random() * 500);
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'input-check-'));
 const gpu = flags.includes('--no-webgpu') ? [] :
     ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist'];
+// The whole GPU process on one card (GPU=intel, the default, or nvidia):
+// WebGPU on the eGPU with the compositor on the Intel draws nothing.
+const icd = '/run/opengl-driver/share/vulkan/icd.d/intel_icd.x86_64.json';
+const card = process.env.GPU || 'intel';
+const gpuEnv = card === 'nvidia'
+    ? { __NV_PRIME_RENDER_OFFLOAD: '1', __VK_LAYER_NV_optimus: 'NVIDIA_only', __GLX_VENDOR_LIBRARY_NAME: 'nvidia' }
+    : fs.existsSync(icd) ? { VK_ICD_FILENAMES: icd } : (console.error(`no ${icd}: the card left to Chromium`), {});
 const chrome = spawn('chromium', ['--headless=new', '--no-sandbox', `--user-data-dir=${profile}`, ...gpu,
-    `--window-size=${width},${height}`, `--remote-debugging-port=${port}`, 'about:blank'], { stdio: 'ignore' });
+    `--window-size=${width},${height}`, `--remote-debugging-port=${port}`, 'about:blank'], { stdio: 'ignore', env: { ...process.env, ...gpuEnv } });
 const later = ms => new Promise(r => setTimeout(r, ms));
 
 let target;
@@ -62,6 +70,16 @@ await send('Runtime.enable');
 await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: touch });
 if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+// On the NVIDIA card (PRIME offload) a page's first requestAdapter returns
+// null ("Failed to initialize vulkan surface": the GPU process not ready),
+// so the page would fall back to WebGL2: an adapter asked for first, on the
+// page's own origin (a secure context), until one comes.
+if (gpu.length) {
+    await send('Page.navigate', { url: new URL('/version.txt', url).href });
+    await later(500);
+    await send('Runtime.evaluate', { awaitPromise: true, expression: `(async () => { for (let k = 0; k < 50; k++) {
+        if (navigator.gpu && await navigator.gpu.requestAdapter()) return; await new Promise(r => setTimeout(r, 100)); } })()` });
+}
 await send('Page.navigate', { url });
 for (let k = 0; k < 600 && !(await run('window.mobiusReady === true && !!state.scene')); k++) await later(100);
 await later(800);
@@ -70,9 +88,23 @@ await run(`document.getElementById('sceneWindow').classList.add('hidden')`);
 await run(`window.selectedNow = 0; { const f = window.mobiusSelected; window.mobiusSelected = n => { window.selectedNow = n; f(n); }; }`);
 const canvasTop = await run(`document.getElementById('canvas').getBoundingClientRect().top`);
 
+// On the NVIDIA card the page as composed lacks the WebGPU canvas (its
+// image is not composited, though drawn): the canvas's own picture laid over
+// it for the capture.
+const capture = async () => {
+    const over = card === 'nvidia' && gpu.length;
+    if (over) await send('Runtime.evaluate', { awaitPromise: true, expression: `new Promise(done => {
+        const c = document.getElementById('canvas'), r = c.getBoundingClientRect(), img = new Image();
+        img.id = 'shotCanvas'; img.onload = done; img.onerror = done;
+        img.style.cssText = \`position:fixed;left:\${r.left}px;top:\${r.top}px;width:\${r.width}px;height:\${r.height}px;pointer-events:none;z-index:0\`;
+        img.src = c.toDataURL('image/png'); c.after(img); })` });
+    const s = await send('Page.captureScreenshot', { format: 'png' });
+    if (over) await send('Runtime.evaluate', { expression: `document.getElementById('shotCanvas')?.remove()` });
+    return s;
+};
 let shots = 0;
 const shot = async name => {
-    const s = await send('Page.captureScreenshot', { format: 'png' });
+    const s = await capture();
     const file = path.join(outDir, `${String(++shots).padStart(2, '0')}-${name}.png`);
     fs.writeFileSync(file, Buffer.from(s.data, 'base64'));
     say('  picture', file);

@@ -20,7 +20,7 @@ const SCENES = [
     ["drift", "lattices drifting into each other"],
     ["wormhole", "shapes and ruins round a wormhole"],
     ["ruins", "ruins laid over flat ground, the hump and the throat"],
-    ["creatures", "jointed bodies: Displaced's creature and starfish, swaying"],
+    ["creatures", "jointed bodies: Displaced's creature and starfish"],
 ];
 
 const state = { scene: "", bodies: 0, particles: 0, surface: "", onGpu: true, noGpu: "", paused: false,
@@ -42,19 +42,31 @@ window.mobiusLoading = what => loading(what || null);
 
 // ------------------ status bar ------------------
 
-function showStatus() {
-    const parts = [];
-    if (state.scene) parts.push(`${state.scene}: ${state.bodies} bodies, ${state.particles} particles on ${state.surface.replace(/\.obj$/, "")}`);
+// What runs, in full; and short, for a phone's width (as mandel.page: the
+// scene, its speed, paused, what was said; the CSS shows one of the two).
+function statusText() {
+    const parts = [], short = [];
+    if (state.scene) {
+        parts.push(`${state.scene}: ${state.bodies} bodies, ${state.particles} particles on ${state.surface.replace(/\.obj$/, "")}`);
+        short.push(state.scene);
+    }
     if (state.fps) {
         let speed = `${Math.round(state.fps)} fps, step ${state.stepMs.toFixed(2)} ms`;
         if (state.onGpu && state.gpuMs >= 0) speed += ` (GPU ${state.gpuMs.toFixed(2)} ms)`;
         parts.push(speed);
+        short.push(`${Math.round(state.fps)} fps`);
     }
     if (state.picked) parts.push(state.picked);
-    if (state.paused) parts.push("paused");
+    if (state.paused) parts.push("paused"), short.push("paused");
     if (state.noGpu) parts.push(`${state.noGpu}: CPU and WebGL2`);
-    if (state.said) parts.push(state.said);
-    $("status").textContent = parts.join(" | ");
+    if (state.said) parts.push(state.said), short.push(state.said);
+    return [parts.join(" | "), short.join(" | ")];
+}
+
+function showStatus() {
+    const [full, short] = statusText();
+    $("statusFull").textContent = full;
+    $("statusShort").textContent = short;
     const physics = $("physicsToggle");
     physics.textContent = "Physics: " + (state.onGpu ? "GPU" : "CPU");
     physics.classList.toggle("off", !!state.noGpu);
@@ -74,7 +86,7 @@ window.mobiusStatus = (onGpu, fps, stepMs, gpuMs, paused) => {
     Object.assign(state, { onGpu: onGpu === 1, fps, stepMs, gpuMs, paused: paused === 1 });
     pick.measured(fps);
     showStatus();
-    console.log($("status").textContent);
+    console.log(statusText()[0]);
 };
 window.mobiusSay = text => {
     console.log(text);
@@ -428,6 +440,7 @@ loading("downloading");
 const demoScript = document.createElement("script");
 const jspi = typeof WebAssembly.Suspending === "function" && !new URLSearchParams(location.search).has("nojspi");
 demoScript.src = jspi ? "demo.js" : "demo-nojspi.js";
+window.mobiusJspi = jspi; // (the demo asks: whether it may wait)
 document.body.appendChild(demoScript);
 
 // Live reload, on localhost only: the page reloads when a new build lands.

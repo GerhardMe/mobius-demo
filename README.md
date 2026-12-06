@@ -39,7 +39,10 @@ deletes what is selected; the status bar switches the physics. As in Saddle:
 | turn the camera | drag from nothing (or middle drag) | one finger from nothing |
 | move it, zoom | right drag, the wheel | two fingers: together, pinch |
 
-Esc clears the selection, G the mesh (and every outline of a drawing), Space pause, P GPU
+At a phone's width the status bar says only the scene and its speed, its
+toggles sized for a finger.
+
+Esc clears the selection, G the mesh, Space pause, P GPU
 or CPU. A body is grabbed while paused too (it alone moves). `?scene=NAME`
 and `?physics=cpu` start there.
 
@@ -49,7 +52,8 @@ nodes, no joins (its skin: Mobius's `Skin`), what broke off it as round
 chunks and dots; closer, its network. The pieces of a body switch with it.
 The `creatures` scene has jointed bodies (a rigid part and soft limbs from
 one drawing: Displaced's creature, starfish), selected, grabbed and deleted
-whole, their limbs swaying.
+whole, their limbs left to the physics (held to their drawn shape by
+their joints' springs).
 `?solid=1` draws them solid always, `?solid=0` never.
 
 To try WebGPU on Linux: `chromium --enable-unsafe-webgpu --enable-features=Vulkan --use-angle=vulkan`.
@@ -70,7 +74,9 @@ submodule's commit (`git -C mobius pull origin master && nix flake update mobius
 
 `tools/shot.sh OUT.png [scene] [seconds] [turn] [tilt] [debug] [WxH] [close]`
 takes a picture in headless Chromium on the real GPU (`NOWEBGPU=1`: the
-WebGL2 fallback, `PHYSICS=cpu`: the CPU's physics), to set beside Saddle's
+WebGL2 fallback, `PHYSICS=cpu`: the CPU's physics; `GPU=intel`, the default,
+or `nvidia`: the card for Chromium's whole GPU process, here and in the two
+below), to set beside Saddle's
 `--view-save`. `node tools/page-shot.mjs URL OUT.png [SECONDS] [WxH]` takes
 the whole page (UI and canvas) through DevTools, printing its console
 (`--no-jspi`: as a browser without JSPI). `node tools/input-check.mjs

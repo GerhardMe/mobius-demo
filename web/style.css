@@ -36,8 +36,9 @@ ul { list-style: none; }
     gap: 1em;
     white-space: nowrap;
 }
-#status { overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
-.right { display: flex; gap: 0.6em; }
+#status { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+.narrow { display: none; }
+.right { display: flex; gap: 0.6em; flex: none; }
 .toggle { cursor: pointer; user-select: none; }
 .toggle:hover { text-decoration: underline; }
 .toggle.on { color: var(--accent); }
@@ -137,8 +138,16 @@ label { display: flex; align-items: center; gap: 0.6em; cursor: pointer; }
 
 /* ---------- small screens ---------- */
 
+/* As mandel.page on a phone: the status short (the scene, its speed),
+   Built by Gerhard dropped, the toggles the bar's height and spaced for a
+   finger. */
 @media (max-width: 768px) {
-    #status { display: none; }
-    #statusBar { justify-content: flex-end; }
+    .wide { display: none; }
+    .narrow { display: inline; }
+    #statusBar { padding: 0 0 0 8px; }
+    .right { gap: 0; align-self: stretch; }
+    .right .toggle { display: flex; align-items: center; padding: 0 10px; }
+    .right .bar { display: flex; align-items: center; }
+    .right .wide { display: none; }
     .appWindow { left: 8px; right: 8px; }
 }
