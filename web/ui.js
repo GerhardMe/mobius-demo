@@ -22,6 +22,7 @@ const SCENES = [
     ["wormhole", "shapes and ruins round a wormhole"],
     ["ruins", "ruins laid over flat ground, the hump and the throat"],
     ["creatures", "jointed bodies: Displaced's creature and starfish"],
+    ["shapes", "rigid shapes: corners and edges, piled, pushed, over the hump"],
 ];
 
 const state = { scene: "", bodies: 0, particles: 0, surface: "", onGpu: true, noGpu: "", paused: false,

@@ -293,8 +293,64 @@ read is a few frames old: what moved before the pause read as moved).
   0 pixels differ); input-check (--flip) and the fallbacks (no WebGPU, no
   JSPI) as before.
 
+## The shapes scene (2026-12-06)
+
+`shapes` (assets/scenes/shapes.json, its walls laid into cache/): Mobius's
+shape bodies (its plan, 10b) — a triangle over the hump, a pusher and three
+squares against a frozen block, a square and a circle at a lattice, a
+plank at a frozen pillar, a crate struck by a lattice, and on the flat
+ground a triangle into a pile of five squares against a frozen wall, a
+circle glancing off. Seen with the user: the shapes jiggle, and cut
+through the hump (drawn as flat chords and triangles); so Mobius's plan,
+12: a shape a rigid body, a pose with its drawing walked from it, drawn
+on the surface. The scene stays, to show 12 as it lands.
+
+## B3. Both physics, on phones and laptops — planned (2026-12-06)
+
+The demo is to run its physics on the CPU and on the GPU, switched by
+hand and chosen by itself, on a laptop and on a phone. Checked so far:
+Chromium on Linux with flags (WebGPU), headless; WebKitGTK and Chromium
+without JSPI (the CPU); 390 × 844 in headless Chromium (the layout).
+Never on a real phone. What each is expected to give today:
+
+| | CPU | GPU (WebGPU) |
+| --- | --- | --- |
+| Laptop: Chromium (Linux, flags; Windows, macOS) | yes | yes |
+| Laptop: Firefox (Linux) | yes | no: WebGL2 by choice (its WebGPU canvas flickers; `?webgpu=1`) |
+| Laptop: Safari (macOS) | yes (no JSPI: the build without it) | no: needs WebGPU without waiting (Mobius) |
+| Android: Chrome | yes | yes, if it gives an adapter |
+| iPhone: any browser (all WebKit) | yes (no JSPI) | no: as Safari |
+
+- **B3a. A self-check in the page** (`?selfcheck=1`): what it found (the
+  build, WebGPU or not and why, the adapter, threads or one), then each
+  physics a few seconds on one scene (the frames a second, the step's
+  time, errors), shown in a window to read off a phone (and copied to the
+  clipboard). Checked headless as now (Chromium with and without WebGPU,
+  without JSPI).
+- **B3b. Run on the real devices**, the user's: the laptop's browsers and
+  a phone (Android and an iPhone if there is one), live or on the dev
+  server over the network (cross-origin isolated: served by
+  tools/serve.mjs). What fails, fixed here or in Mobius.
+- **B3c. The GPU on iPhones and Safari**: waits on Mobius's WebGPU
+  without waiting (its plan).
+
 ## Next
 
-What is left, the demo's and Mobius's, is one list: Mobius's
-docs/PLAN.md, "What is left", and its section 10 (shapes: corners and
-long edges), which the demo will show.
+The demo's own work; Mobius's is in its docs/PLAN.md (its section 12,
+shapes as rigid bodies, the demo shows as it lands, in its `shapes` scene).
+
+- **B2c. A Shapes window:** drop shapes (picker, material, size), copy and
+  paste; with Mobius's 12, shapes among them.
+- **Broken bodies drawn solid** stay as they are (pieces touching share an
+  outline).
+- **A body dragged across the throat from far is pulled into it:** the
+  grab's target is laid through a far chart; aim it along the surface.
+- **A grab's pull past the surface's open edge:** near the edge the target
+  stops there (the pointer's ray misses the surface). Meet the ray in the
+  plane of the edge's triangle instead, a point of its chart beyond the
+  edge, the spring pulling towards it; the body still stopped at the
+  edge, the pull's line drawn to where the pointer is. (The grab is
+  Mobius's; what it needs from it, asked there.)
+- **B3** above.
+- Outside the repo: the Firefox setting in ~/GNOMS (home.nix) is not
+  committed.
