@@ -69,7 +69,16 @@ struct Demo
     std::vector<int> selected;
     // What the page shows: frames and their time since it last said.
     int frames = 0;
-    double since = 0.0, stepMs = 0.0;
+    double since = 0.0, stepMs = 0.0; // (since: the page's clock, performance.now)
+    // The physics on the CPU or the GPU, chosen for each scene (Mobius's
+    // PhysicsChoice: by its size, then measured each second) unless the
+    // page chose (?physics=, or switched by hand). A switch it asks for is
+    // made by the page (demo_physics: going to the CPU waits), so asked
+    // marks one on its way (not measured meanwhile); chosenFrom: when the
+    // scene loaded (choosing's time told).
+    PhysicsChoice choice;
+    bool choosing = false, asked = false;
+    double chosenFrom = 0.0;
     // A picture asked for (?shot=SECONDS[&turn=&tilt=&debug=1]): the
     // canvas sent to /result after that much simulated time (frames of
     // 1/60 s, however fast they come), then nothing more.
@@ -238,6 +247,8 @@ void fitCanvas()
     wgpuSurfaceConfigure(demo.surface, &config);
 }
 
+void choose(double fps, double stepMs, double now);
+
 // A frame: a step (unless paused), then the picture; once a second what
 // it took told to the page (its status bar).
 bool frame(double now, void *)
@@ -290,6 +301,8 @@ bool frame(double now, void *)
         const double gpuMs = demo.gpu && demo.gpu->timed ? demo.gpu->gpuMs / demo.gpu->timed : -1.0;
         EM_ASM({ if (window.mobiusStatus) window.mobiusStatus($0, $1, $2, $3, $4); }, demo.world->gpu ? 1 : 0, fps,
                stepMs, gpuMs, demo.paused ? 1 : 0);
+        if (demo.choosing && !demo.asked && !demo.paused)
+            choose(fps, stepMs, now);
         demo.frames = 0;
         demo.stepMs = 0.0;
         demo.since = now;
@@ -300,6 +313,26 @@ bool frame(double now, void *)
         }
     }
     return true;
+}
+
+// A second measured while choosing where the physics steps: a switch
+// asked of the page if the choice wants one (frames never wait: the page
+// calls demo_physics), the page told once it is chosen and why.
+void choose(double fps, double stepMs, double now)
+{
+    const bool onGpu = demo.world->gpu != nullptr;
+    const bool want = demo.choice.measured(onGpu, fps, stepMs);
+    if (want != onGpu)
+    {
+        demo.asked = true;
+        EM_ASM({ if (window.mobiusSwitch) window.mobiusSwitch($0); }, want ? 1 : 0);
+    }
+    if (!demo.choice.deciding())
+    {
+        demo.choosing = false;
+        EM_ASM({ if (window.mobiusChosen) window.mobiusChosen(UTF8ToString($0), $1); }, demo.choice.why().c_str(),
+               (now - demo.chosenFrom) / 1000.0);
+    }
 }
 
 // The bodies there are (each made one, its pieces counted as one: their
@@ -357,10 +390,12 @@ float pixels(float css) { return css * static_cast<float>(emscripten_get_device_
 bool pointable() { return demo.world && !demo.switching; }
 
 // A scene loaded (assets/scenes/NAME.json): its world, its physics on the
-// GPU (where there is one; on it if onGpu), the view on its surface; the
-// page told what it holds. Waits for the GPU (the physics' pipelines): from
-// main or a JSPI export only.
-bool loadScene(const std::string &name, bool onGpu)
+// GPU (where there is one; on it if where is 1, the CPU if 0, -1: chosen,
+// PhysicsChoice::start by its particles, then measured), the view on its
+// surface; the page told what it holds. The bodies placed on the CPU, then
+// given to the GPU (nothing to wait for). Waits for the GPU (the physics'
+// pipelines): from main or a JSPI export only.
+bool loadScene(const std::string &name, int where)
 {
     loading("loading " + name);
     auto scene = std::make_unique<Scene>();
@@ -393,18 +428,25 @@ bool loadScene(const std::string &name, bool onGpu)
             return false;
         }
         demo.gpu->waitForBreaks = false;
-        if (onGpu)
-            demo.world->gpu = demo.gpu.get();
     }
     loading("placing the bodies");
     demo.made = demo.scene->populate(*demo.world);
     demo.view.setSurface(demo.scene->surface, demo.scene->laid);
-    demo.frames = 0;
-    demo.stepMs = 0.0;
     int bodies = 0, particles = 0;
     count(bodies, particles);
-    EM_ASM({ if (window.mobiusScene) window.mobiusScene(UTF8ToString($0), $1, $2, UTF8ToString($3)); }, name.c_str(),
-           bodies, particles, demo.scene->surfaceFile.c_str());
+    demo.choosing = demo.gpu && where < 0;
+    demo.asked = false;
+    if (demo.choosing)
+        where = demo.choice.start(particles, EM_ASM_DOUBLE({ return window.mobiusRefresh || 60; })) ? 1 : 0;
+    if (demo.gpu && where == 1)
+        demo.world->setGpu(demo.gpu.get());
+    demo.frames = 0;
+    demo.stepMs = 0.0;
+    demo.since = demo.chosenFrom = emscripten_performance_now();
+    EM_ASM({ if (window.mobiusScene) window.mobiusScene(UTF8ToString($0), $1, $2, UTF8ToString($3), $4); }, name.c_str(),
+           bodies, particles, demo.scene->surfaceFile.c_str(), demo.world->gpu ? 1 : 0);
+    if (demo.choosing && !demo.choice.deciding()) // (decided by the count)
+        choose(0.0, 0.0, demo.chosenFrom);
     return true;
 }
 
@@ -413,31 +455,37 @@ bool loadScene(const std::string &name, bool onGpu)
 // ---------------------------------------------------------------------------
 // demo_physics — the physics on the GPU (1) or the CPU (0), switched while
 // running; called from the page (a JSPI export: going to the CPU waits for
-// the GPU's world to come back). Returns where it is now.
+// the GPU's world to come back), by hand (byHand: the choice the user's
+// from then on, for this scene) or as the choice asked (mobiusSwitch).
+// Returns where it is now.
 // ---------------------------------------------------------------------------
-extern "C" EMSCRIPTEN_KEEPALIVE int demo_physics(int onGpu)
+extern "C" EMSCRIPTEN_KEEPALIVE int demo_physics(int onGpu, int byHand)
 {
+    if (byHand)
+        demo.choosing = false;
     if (!demo.world || demo.switching || demo.onGl)
         return demo.world && demo.world->gpu ? 1 : 0;
     demo.switching = true;
     demo.world->setGpu(onGpu ? demo.gpu.get() : nullptr);
     demo.switching = false;
+    demo.asked = false;
     demo.frames = 0;
     demo.stepMs = 0.0;
+    demo.since = emscripten_performance_now();
     return demo.world->gpu ? 1 : 0;
 }
 
 // ---------------------------------------------------------------------------
 // demo_load — a scene loaded by name (a JSPI export: it waits for the GPU),
-// the physics where it was. 1 if it loaded.
+// the physics where (1 the GPU, 0 the CPU, -1 chosen: loadScene). 1 if it
+// loaded.
 // ---------------------------------------------------------------------------
-extern "C" EMSCRIPTEN_KEEPALIVE int demo_load(const char *name)
+extern "C" EMSCRIPTEN_KEEPALIVE int demo_load(const char *name, int where)
 {
     if (demo.switching)
         return 0;
     demo.switching = true;
-    const bool onGpu = demo.world && demo.world->gpu;
-    const bool ok = loadScene(name, onGpu);
+    const bool ok = loadScene(name, where);
     demo.switching = false;
     return ok ? 1 : 0;
 }
@@ -714,7 +762,9 @@ int main()
         say("The view could not start here");
         return 1;
     }
-    if (!loadScene(name, param("physics", "gpu") != "cpu"))
+    // ?physics=cpu or gpu: there; else chosen for each scene.
+    const std::string physics = param("physics", "");
+    if (!loadScene(name, physics == "cpu" ? 0 : physics == "gpu" ? 1 : -1))
         return 1;
     // ?solid=1: the bodies always drawn solid; 0: never (else by zoom).
     demo.view.solid = param("solid", "") == "1" ? 1 : param("solid", "") == "0" ? 0 : -1;

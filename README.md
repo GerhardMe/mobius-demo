@@ -9,7 +9,10 @@ drawn as [Saddle](https://github.com/GerhardMe/saddle) drew them.
 - **WebGPU** where the browser has it: the physics steps on the GPU and the
   bodies are drawn straight from its buffers (nothing read back). A button
   (or P) switches the physics to the CPU and back while it runs; until
-  then the page picks the faster for each scene (measured).
+  then the page picks the faster for each scene (Mobius's `PhysicsChoice`):
+  by its particles first (the CPU under 500, the GPU over 2,000), the CPU
+  kept while its step costs under 10 ms and it holds the display's rate,
+  else the two measured and the faster kept.
 - **WebGL2** where it does not (Firefox and Chromium on Linux, for now;
   Firefox on Linux even with WebGPU on, as its WebGPU canvas flickers:
   `?webgpu=1` tries it),
@@ -44,7 +47,7 @@ toggles sized for a finger.
 
 Esc clears the selection, G the mesh, Space pause, P GPU
 or CPU. A body is grabbed while paused too (it alone moves). `?scene=NAME`
-and `?physics=cpu` start there.
+and `?physics=cpu` (or `gpu`) start there.
 
 Zoomed out, where a body's particles would lie under 6 pixels apart, it is
 drawn solid: its outline filled and outlined as the laid objects are, no

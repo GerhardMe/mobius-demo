@@ -263,6 +263,36 @@ read is a few frames old: what moved before the pause read as moved).
   NVIDIA at 15 fps, the card shared with a stray Chromium: the paused
   grab moved nothing there); `GPU=intel` as before.
 
+## The CPU or the GPU, chosen by the world's size (2026-12-06)
+
+- Each scene's physics placed by Mobius's `PhysicsChoice` (count, then
+  measure): the bodies placed on the CPU, then given to the GPU if the
+  count says so (nothing waits); under 500 particles the CPU first, kept
+  if its step is under 10 ms and it holds the display's rate; over 2,000
+  the GPU; between, or short of the rate, both measured a second each
+  and the faster by a tenth kept; a CPU step over 10 ms goes to the GPU.
+  main.cpp feeds it the once-a-second numbers (fps, the CPU's ms a step);
+  a switch it wants goes through the page (`mobiusSwitch`, then the JSPI
+  export `demo_physics`: frames never wait); `mobiusChosen` says what and
+  why on the status bar. `demo_load` and main take where (-1 chosen, 0
+  the CPU, 1 the GPU: `?physics=`); a switch by hand ends choosing.
+- The display's rate taken from the gaps between frames while the demo
+  downloads (their shorter fifth): counted over a second it read 30 for a
+  60 Hz display (frames missed while the page starts).
+- Checked, headless Chromium, both cards (the machine busy, load 9–13:
+  the CPU's steps 2–5 times the quiet table's): every scene chosen 2.0–2.1
+  s after it loaded; ruins the CPU on both (2.4 ms a step, 60 fps), the
+  others the GPU (the CPU's step 11–91 ms under that load); no errors.
+  The rule run on the quiet measurements (Mobius's plan, 11): on the
+  Intel the CPU for ruins, hump, break, wormhole and creatures (by 44 fps
+  to 41), the GPU for drift; on the NVIDIA at 60 Hz the CPU for the four
+  that hold 60 fps on it, the GPU for creatures and drift; at 144 Hz the
+  GPU for break and wormhole too. `?physics=cpu`, `gpu` force it (no
+  choosing); the bodies placed then given to the GPU draw the same
+  pictures as before (shot.sh, break on the GPU and wormhole on the CPU:
+  0 pixels differ); input-check (--flip) and the fallbacks (no WebGPU, no
+  JSPI) as before.
+
 ## Next
 
 What is left, the demo's and Mobius's, is one list: Mobius's
