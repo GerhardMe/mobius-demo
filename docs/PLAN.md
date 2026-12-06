@@ -200,18 +200,71 @@ and WebGL2 the same to 9 pixels; tools/input-check on it (GPU, CPU,
 touch): grab, select, box, delete, no errors. Then: a skin in pieces,
 coloured per element of the drawing (`TEXTURE_COLOURS` in look.hpp for
 the textures the creature names: Displaced's skin and eye base colours),
-one shape per colour (green, black eyes), in debug (G) one per piece so
-every outline of a drawing shows. tools/input-check: what a grab moves
+one shape per colour (green, black eyes). tools/input-check: what a grab moves
 with the held body (`demo_together`) is not counted as moved by others,
 and the positions before are read once they agree (on the GPU what is
 read is a few frames old: what moved before the pause read as moved).
 
+## No sway; a loading bar between scenes; the status bar on phones (2026-12-05)
+
+- No sway: the demo shows Mobius simulating, not a game moving bodies
+  (Displaced moves its creature), so `sway()` is gone: the creatures'
+  limbs are left to the physics, held to their drawn shape by their
+  joints' springs (`bendLimb` stays Mobius's). Checked on the CPU's
+  physics (each body's middle every 2 s, `demo_where`): what moves falls
+  by half each 2 s, 1.44 → 0.06 units mean over 10 s (with sway 2.37 →
+  0.40); a picture at 6 s on WebGL2 (the limbs at rest, as drawn).
+- A loading bar when switching scenes, as at the start: `loading()` now
+  lets the browser paint before going on (`nextPaint`: a frame's
+  callbacks and a task after them, a tenth of a second at most), so the
+  bar shows each stage (loading the scene: its file, surface and laid
+  objects; starting the physics; placing the bodies) though reading and
+  laying block the page. Only from main and JSPI exports (`demo_load`);
+  the build without JSPI paints none (it cannot wait), as before.
+  Measured (the bar's text as it changed, headless Chromium, break →
+  wormhole): before, nothing until 1.1 s, after the scene was read; now
+  "loading wormhole" from 12 ms, "starting the physics" at 0.87 s,
+  "placing the bodies", hidden at 0.97 s; on WebGL2 likewise (before:
+  never shown). Found with it: the demo asked the browser whether it has
+  JSPI, not whether it is the build with JSPI, so `?nojspi=1` in Chromium
+  tried WebGPU it could not wait for (no WebGL2 after); the page now says
+  which build it loaded (`window.mobiusJspi`).
+- The status bar at a phone's width (768 px and under), as mandel.page
+  does it: the status short (the scene, its fps, paused, what was said;
+  it was hidden), Built by Gerhard dropped, the toggles the bar's height
+  and padded for a finger (54 × 25 and 90 × 25 px; were 34 × 15 and 70 ×
+  15). Checked at 390 × 844, 360 × 740 and 320 × 640 (pictures,
+  positions): no horizontal scroll, the status cut with an ellipsis
+  before the toggles, each toggle the element at its middle, the Scene
+  window inside the width; tools/input-check with touch at 390 × 844 and
+  scene switches (GPU and CPU physics): grab, select, box, delete, no
+  errors.
+- Found: headless Chromium drew no WebGPU canvas (black, its reads never
+  back) because its WebGPU took the NVIDIA eGPU while its compositor
+  stayed on the Intel. The tools now put the whole GPU process on one
+  card: `GPU=intel` (the default: Vulkan's Intel ICD, if there) or
+  `GPU=nvidia` (PRIME offload) for tools/shot.sh, page-shot.mjs and
+  input-check.mjs. On the Intel, WebGPU: the creatures at 6 s drawn; the
+  switch's stages ("loading wormhole" from 16 ms, "starting the
+  physics" at 3.6 s, hidden at 3.9 s); tools/input-check grabs move
+  (52 and 248 units), select, box, delete, a scene loaded, no errors;
+  the phone widths as on WebGL2. `GPU=nvidia` here gives no WebGPU
+  adapter ("Failed to initialize vulkan surface"; WebGL2 on the NVIDIA
+  instead): open.
+- `GPU=nvidia` fixed: under PRIME offload a page's first requestAdapter
+  returns null (the GPU process not ready yet; a second ask gets the
+  RTX 2080), so the tools first ask for an adapter on the page's origin
+  (/version.txt, through DevTools; shot.sh too, by a small node script)
+  until one comes, then open the page. The page as composed still lacks
+  the WebGPU canvas there (drawn, not composited), so page-shot and
+  input-check lay the canvas's own picture (toDataURL) over it for each
+  capture. Checked: shot.sh and page-shot on the creatures, "WebGPU on
+  nvidia turing", drawn; input-check on both cards, no errors (on the
+  NVIDIA at 15 fps, the card shared with a stray Chromium: the paused
+  grab moved nothing there); `GPU=intel` as before.
+
 ## Next
 
-- Phones: the status bar at narrow widths (touch is done: B2b); WebGPU on iOS (Safari 26 has it) needs the
-  waits gone: Mobius's setup and readbacks made asynchronous (callbacks)
-  rather than waiting through JSPI, then one build for all.
-
-- B2c: a Shapes window: drop shapes (picker, material, size); copy and paste
-  (selecting and deleting are done: B2b).
-- Mobius: choose the CPU or GPU by the world's size; the physics in a worker (the main thread waits on the thread pool now).
+What is left, the demo's and Mobius's, is one list: Mobius's
+docs/PLAN.md, "What is left", and its section 10 (shapes: corners and
+long edges), which the demo will show.

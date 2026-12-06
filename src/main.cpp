@@ -78,7 +78,6 @@ struct Demo
     bool shotTaken = false;
 };
 Demo demo;
-void sway();
 
 std::string text(WGPUStringView v)
 {
@@ -91,11 +90,27 @@ void say(const std::string &line)
     EM_ASM({ if (window.mobiusSay) window.mobiusSay(UTF8ToString($0)); }, line.c_str());
 }
 
+// The browser given its turn until it has painted (a frame's animation
+// callbacks, then a task after them; a tenth of a second at most, as a
+// hidden page paints nothing). Waits: from main or a JSPI export only.
+EM_ASYNC_JS(void, nextPaint, (), {
+    await new Promise(done => {
+        requestAnimationFrame(() => setTimeout(done, 0));
+        setTimeout(done, 100);
+    });
+});
+
 // What the demo is doing while it starts or loads a scene, on the page's
-// loading bar ("" hides it).
+// loading bar ("" hides it). Where the browser can be waited for (JSPI),
+// it is let paint the bar before going on, so each stage shows, however
+// long what follows blocks the page (reading and laying a scene). From
+// main or a JSPI export only.
 void loading(const std::string &what)
 {
     EM_ASM({ if (window.mobiusLoading) window.mobiusLoading(UTF8ToString($0)); }, what.c_str());
+    static const bool canWait = EM_ASM_INT({ return window.mobiusJspi ? 1 : 0; });
+    if (canWait && !what.empty())
+        nextPaint();
 }
 
 struct Answer
@@ -241,7 +256,6 @@ bool frame(double now, void *)
     }
     if (!demo.paused)
     {
-        sway();
         demo.world->step(1.0f / 60.0f);
         demo.stepped++;
     }
@@ -308,7 +322,6 @@ void count(int &bodies, int &particles)
         }
 }
 
-// The page told how many bodies are selected (its delete button).
 // The bodies a body is part of: a jointed one's rigid part and limbs all
 // (selected, deleted together), any other alone.
 std::vector<int> wholeOf(int body)
@@ -330,26 +343,7 @@ void select(int body)
             demo.selected.push_back(b);
 }
 
-// The jointed bodies' limbs swaying (Mobius's bendLimb: the muscles, nothing
-// fetched): each joint bent SWAY radians at most, a wave SWAY_HZ times a
-// second running SWAY_LAG of a beat a joint from root to tip, the limbs
-// each a fifth of a beat after the one before.
-constexpr float SWAY = 0.12f, SWAY_HZ = 0.4f, SWAY_LAG = 0.35f;
-void sway()
-{
-    const float t = static_cast<float>(demo.stepped) / 60.0f;
-    for (const std::shared_ptr<const JointedBody> &j : demo.made.jointed)
-        if (j)
-            for (size_t l = 0; l < j->limbs.size(); l++)
-            {
-                std::vector<float> bends;
-                for (size_t k = 0; k < j->limbs[l].angles.size(); k++)
-                    bends.push_back(SWAY * std::sin(6.2831853f * (SWAY_HZ * t + 0.2f * static_cast<float>(l)) -
-                                                    SWAY_LAG * static_cast<float>(k)));
-                bendLimb(*demo.world, *j, static_cast<int>(l), bends);
-            }
-}
-
+// The page told how many bodies are selected (its delete button).
 void selectionChanged()
 {
     EM_ASM({ if (window.mobiusSelected) window.mobiusSelected($0); }, static_cast<int>(demo.selected.size()));
@@ -690,7 +684,8 @@ int main()
     // black now and then (the frame shared with the compositor as a dma-buf
     // shown before it is drawn; docs/PLAN.md).
     const bool hasWebGpu = EM_ASM_INT({ return navigator.gpu ? 1 : 0; });
-    const bool canWait = EM_ASM_INT({ return typeof WebAssembly.Suspending == 'function' ? 1 : 0; });
+    // (Whether this is the build with JSPI: the page says which it loaded.)
+    const bool canWait = EM_ASM_INT({ return window.mobiusJspi ? 1 : 0; });
     const bool flickers = param("webgpu", "0") != "1" &&
                           EM_ASM_INT({ return /Firefox/.test(navigator.userAgent) && /Linux/.test(navigator.userAgent) ? 1 : 0; });
     loading("finding the GPU");

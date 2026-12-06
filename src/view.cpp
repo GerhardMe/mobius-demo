@@ -527,7 +527,6 @@ void View::makeSkins(const Scene::Made &made)
     std::vector<int> key;
     for (const ParticleBody &body : made.bodies)
         key.push_back(body.particles.empty() ? -1 : body.particles.front());
-    key.push_back(debug); // (in debug each piece outlined: made again when it changes)
     if (key == skinKey && skins.size() == made.bodies.size())
         return;
     skinKey = key;
@@ -550,8 +549,7 @@ void View::makeSkins(const Scene::Made &made)
                                      made.rest[k], spec.spacing, pieces));
         // Its pieces' shapes, numbered on from the bodies' before it: a
         // shape a colour (pieces of one colour one shape, no edge between
-        // them; a head's eyes another); in debug a shape a piece, so every
-        // outline of the drawing shows.
+        // them; a head's eyes another).
         const std::vector<Rgba> colours = pieceColours(made, k);
         std::vector<Rgba> used;
         std::vector<int> shapes;
@@ -559,7 +557,7 @@ void View::makeSkins(const Scene::Made &made)
         {
             const Rgba c = colours[std::min<size_t>(p, colours.size() - 1)];
             size_t u = 0;
-            while (u < used.size() && (debug || !(used[u].r == c.r && used[u].g == c.g && used[u].b == c.b)))
+            while (u < used.size() && !(used[u].r == c.r && used[u].g == c.g && used[u].b == c.b))
                 u++;
             if (u == used.size())
             {

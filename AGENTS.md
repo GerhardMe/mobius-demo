@@ -8,7 +8,7 @@ The Mobius demo: Mobius (`mobius/`, a submodule; developed in `~/workspaces/mobi
 nix develop
 make MOBIUS=../mobius      # against the Mobius checkout being worked on (default: the submodule)
 make serve                 # http://localhost:8000/, reloading itself on each build
-tools/shot.sh out.png break 2 0 0.6 0 960x600 12    # a picture, headless Chromium (NOWEBGPU=1: the fallback)
+tools/shot.sh out.png break 2 0 0.6 0 960x600 12    # a picture, headless Chromium (NOWEBGPU=1: the fallback; GPU=intel|nvidia: the card, intel by default; also page-shot.mjs, input-check.mjs)
 ```
 
 - The look is Saddle's: compare pictures with `saddle --view-save` (same angles), never its UI.
