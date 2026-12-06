@@ -5,7 +5,8 @@
 // while it starts or loads a scene, mobiusScene when a scene has loaded,
 // mobiusStatus once a second, mobiusSay with news, mobiusReady when it
 // runs, mobiusSelected when the selection changes, mobiusCounts when
-// bodies were deleted; and is called: _demo_load, _demo_physics and
+// bodies were deleted, mobiusSwitch and mobiusChosen while it chooses
+// where the physics steps; and is called: _demo_load, _demo_physics and
 // _demo_delete (they may wait for the GPU), _demo_toggle (pause, mesh),
 // the pointer's (_demo_camera, _demo_body_at, _demo_grab, _demo_aim,
 // _demo_let_go, _demo_select, _demo_box, _demo_clear).
@@ -76,15 +77,14 @@ function showStatus() {
     for (const li of $("scenes").children) li.classList.toggle("on", li.dataset.name === state.scene);
 }
 
-window.mobiusScene = (name, bodies, particles, surface) => {
+window.mobiusScene = (name, bodies, particles, surface, onGpu) => {
     loading(null);
-    Object.assign(state, { scene: name, bodies, particles, surface, said: "" });
-    pick.start();
+    Object.assign(state, { scene: name, bodies, particles, surface, onGpu: onGpu === 1, said: "",
+                           picked: choosing && !window.mobiusNoGpu ? "choosing" : "" });
     showStatus();
 };
 window.mobiusStatus = (onGpu, fps, stepMs, gpuMs, paused) => {
     Object.assign(state, { onGpu: onGpu === 1, fps, stepMs, gpuMs, paused: paused === 1 });
-    pick.measured(fps);
     showStatus();
     console.log(statusText()[0]);
 };
@@ -101,13 +101,16 @@ const ready = () => window.mobiusReady === true;
 async function loadScene(name) {
     if (!ready()) return;
     loading(`loading ${name}`);
-    if (!(await Module.ccall("demo_load", "number", ["string"], [name], { async: true }))) loading(null);
+    const where = choosing ? -1 : state.onGpu ? 1 : 0;
+    if (!(await Module.ccall("demo_load", "number", ["string", "number"], [name, where], { async: true }))) loading(null);
 }
 
-async function switchPhysics() {
+// The physics switched to the GPU or the CPU (the other, by default); by
+// hand, or as the demo's choice asks (byHand false).
+async function switchPhysics(toGpu = !state.onGpu, byHand = true) {
     if (!ready() || window.mobiusNoGpu) return;
     try {
-        state.onGpu = (await Module._demo_physics(state.onGpu ? 0 : 1)) === 1;
+        state.onGpu = (await Module._demo_physics(toGpu ? 1 : 0, byHand ? 1 : 0)) === 1;
     } catch (e) {
         console.warn("switching the physics: " + e);
     }
@@ -116,60 +119,38 @@ async function switchPhysics() {
 
 // Switched by hand (the button, P): the choice is the user's from then on.
 async function togglePhysics() {
-    pick.off();
+    choosing = false;
+    state.picked = "";
     await switchPhysics();
 }
 
-// The physics where it is fastest, chosen anew for each scene: the GPU as
-// it starts, and if it falls short of the display's rate, the CPU tried;
-// the one with the more frames a second (by a tenth) kept. Each measured
-// over a second after two to settle (a switch, a load). Off once the user
-// switches by hand, or chose in the address (?physics=), or without WebGPU.
-const pick = {
-    on: !new URLSearchParams(location.search).has("physics"),
-    refresh: 60, // the display's frames a second (measured while the page loads)
-    phase: "", wait: 0, first: 0,
-    start() {
-        this.phase = this.on && !window.mobiusNoGpu ? "first" : "";
-        this.wait = 2;
-        state.picked = "";
-    },
-    off() {
-        this.on = false;
-        this.phase = "";
-        state.picked = "";
-    },
-    async measured(fps) {
-        if (!this.phase || state.paused || this.wait-- > 0) return;
-        const here = state.onGpu ? "GPU" : "CPU", there = state.onGpu ? "CPU" : "GPU";
-        if (this.phase === "first") {
-            if (fps >= 0.9 * this.refresh) {
-                state.picked = `auto: ${here}, full speed`;
-                this.phase = "";
-                return;
-            }
-            this.first = fps;
-            this.phase = "second";
-            this.wait = 2;
-            await switchPhysics();
-            return;
-        }
-        this.phase = "";
-        const kept = fps > 1.1 * this.first;
-        state.picked = kept ? `auto: ${here}, ${Math.round(fps)} fps against ${Math.round(this.first)} on the ${there}`
-                            : `auto: ${there}, ${Math.round(this.first)} fps against ${Math.round(fps)} on the ${here}`;
-        if (!kept) await switchPhysics();
-        showStatus();
-    },
+// The physics where it is fastest, chosen anew for each scene by the demo
+// (Mobius's PhysicsChoice: by its particles, then each measured where that
+// does not settle it, against the display's rate); the demo asks for the
+// switches (mobiusSwitch: frames never wait, demo_physics may) and says
+// what it chose (mobiusChosen). Off once the user switches by hand, or
+// chose in the address (?physics=), or without WebGPU.
+let choosing = !new URLSearchParams(location.search).has("physics");
+window.mobiusSwitch = toGpu => switchPhysics(toGpu === 1, false);
+window.mobiusChosen = (why, seconds) => {
+    state.picked = "auto: " + why;
+    console.log(`physics chosen in ${seconds.toFixed(1)} s (the display ${Math.round(window.mobiusRefresh || 60)} fps): ${why}`);
+    showStatus();
 };
 {
-    // The display's rate: a second of frames while the demo downloads.
-    let frames = 0;
+    // The display's rate, while the demo downloads: the time between frames
+    // over a second and a half, its shorter fifth (the page is busy now and
+    // then, starting the demo: frames missed).
+    const gaps = [];
+    let last = 0;
     const from = performance.now();
     const count = now => {
-        frames++;
-        if (now - from < 1000) requestAnimationFrame(count);
-        else pick.refresh = Math.max(30, frames * 1000 / (now - from));
+        if (last) gaps.push(now - last);
+        last = now;
+        if (now - from < 1500) return requestAnimationFrame(count);
+        gaps.sort((a, b) => a - b);
+        const gap = gaps[Math.floor(gaps.length / 5)] || 1000 / 60;
+        window.mobiusRefresh = Math.min(360, Math.max(30, 1000 / gap));
     };
     requestAnimationFrame(count);
 }
