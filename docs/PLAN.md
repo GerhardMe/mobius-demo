@@ -508,6 +508,23 @@ topologies; the Scene window dropped (too sparse); all of it on a phone.
   (`Frozen::elements`), so the demo colours each part as drawn.
 - **Möbius strip:** not yet; see the plan's next steps.
 
+## A Möbius strip (2026-12-08)
+
+Asked by the user, with geometry-central taken out of Mobius (its own
+surface code: reading, walking, laying by unfolding; a mirror across a
+side where windings disagree, a hand on particles and shapes: Mobius's
+DESIGN.md, "One-sided surfaces"). Here: `mobius.obj` (tools/gen_surfaces.py:
+a band round a circle turned a half turn, 5,120 triangles, the seam's 16
+edges run the same way by both their triangles), a new map on it, and the
+**strip** level (two lattices, a square, a triangle, a circle and the
+creature going round it; the brittle lattice shattering on the others).
+demo.wasm 1.15 MB to 0.58 MB without geometry-central; laying in the
+browser fast (the wormhole scene's objects 16 ms natively, for ~23 s), the
+caches laid anew (LAYING_VERSION 3). Checked: pictures (the strip's one
+edge, its colours changing sides at the seam; the creature and a lattice
+crossing the seam whole, strain 0.01%), tools/input-check on strip, no
+errors.
+
 ## B3. On phones and laptops — planned
 
 The demo is to run on a laptop and on a phone. Checked so far: headless
@@ -529,8 +546,6 @@ it (Chromium, Firefox, Safari, Android's Chrome, every iOS browser).
 
 The demo's own work; Mobius's is in its docs/PLAN.md.
 
-- **A Möbius strip** (asked by the user): a surface and a level on it.
-  Needs Mobius to take a one-sided mesh (its plan: "A one-sided surface").
 - **A body dragged across the throat from far is pulled into it:** the
   grab's target is laid through a far chart; aim it along the surface.
 - **A grab's pull past the surface's open edge:** near the edge the target

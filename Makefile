@@ -15,11 +15,11 @@ MOBIUS ?= mobius
 SITE := build/site
 EMXX := em++
 FLAGS := -std=c++17 -O2 -pthread -Wall -Wextra
-INCLUDES := -I$(MOBIUS)/src -I$(GC_WASM)/include -I$(PUGIXML_WASM)/include -I$(EIGEN_INCLUDE) -I$(GLM_INCLUDE)
+INCLUDES := -I$(MOBIUS)/src -I$(PUGIXML_WASM)/include -I$(GLM_INCLUDE)
 # Its memory capped at 1 GB (iOS will not reserve the default 2 GB of
 # shared memory).
 LINK := -O2 -pthread -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=4MB -sMAXIMUM_MEMORY=1GB \
-	-sEXPORTED_FUNCTIONS=_main,_demo_load,_demo_toggle,_demo_camera,_demo_body_at,_demo_grab,_demo_aim,_demo_let_go,_demo_select,_demo_box,_demo_clear,_demo_delete,_demo_where,_demo_together,_demo_tool,_demo_ghost,_demo_place,_demo_stretch -sEXPORTED_RUNTIME_METHODS=ccall,FS -sENVIRONMENT=web,worker -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -L$(GC_WASM)/lib -L$(PUGIXML_WASM)/lib -lgeometry-central -lpugixml
+	-sEXPORTED_FUNCTIONS=_main,_demo_load,_demo_toggle,_demo_camera,_demo_body_at,_demo_grab,_demo_aim,_demo_let_go,_demo_select,_demo_box,_demo_clear,_demo_delete,_demo_where,_demo_together,_demo_tool,_demo_ghost,_demo_place,_demo_stretch -sEXPORTED_RUNTIME_METHODS=ccall,FS -sENVIRONMENT=web,worker -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -L$(PUGIXML_WASM)/lib -lpugixml
 SRCS := $(wildcard src/*.cpp)
 OBJS := $(SRCS:src/%.cpp=build/obj/%.o)
 LIB := $(MOBIUS)/libmobius-wasm.a

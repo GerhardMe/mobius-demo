@@ -6,7 +6,7 @@ The scenes the page offers (`scenes/`, Mobius's scene format: see
 a wormhole's throat, a hump on the top sheet; made by `../tools/gen_wormhole.py`,
 Saddle's `tools/gen_surfaces.py` wormhole with a coarser throat; `make
 cache` after making it again) and the new maps' surfaces (`plane.obj`, `sphere.obj`,
-`torus.obj`, about 1 across, scaled to 800 by Mobius's
+`torus.obj`, `mobius.obj` (one-sided), about 1 across, scaled to 800 by Mobius's
 `Scene::fitScale`; made by `../tools/gen_surfaces.py`) and the drawings in them (`objects/`: SVG).
 
 Mobius ships no content (its `tools/data/` is its checks' own); these began

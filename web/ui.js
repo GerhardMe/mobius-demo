@@ -18,6 +18,7 @@ const SCENES = [
     ["drift", "the wormhole: lattices drift into each other round still blocks; the creature into the throat"],
     ["globe", "a sphere: bodies set off side by side to the north meet at the pole"],
     ["ring", "a torus: bodies round its outside and through its hole"],
+    ["strip", "a Möbius strip: bodies go round and come back on its other side, mirrored"],
 ];
 // The surfaces a new map can be made on (assets/surfaces; new:NAME), each a
 // line of what it is.
@@ -25,6 +26,7 @@ const SURFACES = [
     ["plane", "flat ground, open at its edges"],
     ["sphere", "closed, curved alike everywhere"],
     ["torus", "a ring: curved outwards outside, saddle-shaped inside"],
+    ["mobius", "a Möbius strip: one side, one edge; once round, all is mirrored"],
     ["wormhole", "two sheets joined by a wormhole's throat, a hump on one"],
 ];
 // The toolbox. Shapes: an outline shape, rigid (a shape body), dynamic (a

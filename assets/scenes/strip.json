@@ -1,0 +1,14 @@
+{
+  "surface": "mobius.obj",
+  "scale": 800,
+  "duration": 30,
+  "moments": [0, 10, 20, 30],
+  "bodies": [
+    {"name": "soft lattice", "shape": "lattice", "columns": 8, "rows": 6, "spacing": 4, "at": [270.63, 0.0, 98.5], "towards": [-0.34, 0.0, 0.94], "speed": 35, "material": "soft", "strength": "tough"},
+    {"name": "brittle lattice", "shape": "lattice", "columns": 8, "rows": 6, "spacing": 4, "at": [-265.74, 29.54, -96.72], "towards": [-0.39, 0.01, 0.92], "speed": 35, "material": "rigid", "strength": "brittle"},
+    {"name": "square", "shape": "square", "size": 26, "structure": "shape", "at": [-90.65, -32.77, 249.07], "towards": [-0.96, -0.04, -0.28], "speed": 40, "material": "rigid"},
+    {"name": "triangle", "shape": "triangle", "size": 30, "structure": "shape", "at": [87.3, 22.94, -239.84], "towards": [0.92, -0.06, 0.38], "speed": 40, "material": "rigid"},
+    {"name": "circle", "shape": "circle", "size": 18, "structure": "shape", "at": [-270.63, 0.0, 98.5], "towards": [-0.34, 0.0, -0.94], "speed": 30, "material": "rigid"},
+    {"name": "creature", "file": "creature.svg", "scale": 0.6, "spacing": 1.2, "particleRadius": 0.42, "particleMass": 0.04, "material": "rigid", "at": [249.42, 0.0, -144.0], "towards": [0.5, 0.0, 0.87], "speed": 25}
+  ]
+}

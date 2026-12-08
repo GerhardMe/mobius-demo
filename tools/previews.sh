@@ -13,6 +13,6 @@ for scene in assets/scenes/*.json; do
     [ "$name" != drift ] && at=9 tilt=0.8 # (the globe's bodies met at the pole)
     tools/shot.sh "web/previews/$name.png" "$name" $at 0.3 $tilt 0 640x400 $zoom
 done
-for surface in plane sphere torus wormhole; do
+for surface in plane sphere torus mobius wormhole; do
     tools/shot.sh "web/previews/new-$surface.png" "new:$surface" 0 0.5 0.7 0 640x400
 done
