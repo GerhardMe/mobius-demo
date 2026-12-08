@@ -124,6 +124,9 @@ private:
     // appended to out (the mesh's solid part).
     void frozenTriangles(const mobius::ParticleSpace &space, std::vector<mobius::BodyVertex> &out) const;
     std::vector<std::vector<int>> frozenShapes; // per static shape, per triangle
+    // In debug, each static's own outline drawn over the fills (two
+    // overlapping: both outlines seen).
+    void frozenOutlines(const mobius::ParticleSpace &space, std::vector<Vertex> &out) const;
     void uploadSurface();
     void ribbon(std::vector<Vertex> &out, glm::vec3 a, glm::vec3 b, mobius::Rgba colour, float pixels) const;
 };
