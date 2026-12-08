@@ -1,49 +1,32 @@
 #!/usr/bin/env python3
-"""A starfish for the demo (assets/objects/starfish.svg): a jointed body
-(Mobius's JointedBody) other than Displaced's creature, to show any drawing
-with parts and spines is one. A round middle (rigid), five arms (soft: each
-a data-part with a data-spine from inside the middle out to near its tip,
-tapering, a rounded tip). Run it to make the file again:
+"""A starfish for the demo (assets/objects/starfish.svg): one outline, a
+round middle and five tapering arms with rounded tips, filled as a soft
+body of particles (no parts: all of it soft). Its edge in polar terms: at
+angle the middle's radius plus the arm's length times a power of how
+near the angle is to the nearest arm's axis (1 on it, 0 halfway to the
+next). Run it to make the file again:
 
     tools/gen_starfish.py > assets/objects/starfish.svg
 """
 import math
 
-MIDDLE = 9.0          # the middle's radius
-ARM = 30.0            # from the centre to an arm's tip
-BASE, TIP = 5.5, 1.2  # an arm's half width where it leaves the middle, at its tip
-JOINTS = 8            # spine points an arm (its root inside the middle)
-SIDE = 12             # outline points along each side of an arm
-
-def turned(x, y, a):
-    return (x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a))
-
-def points(ps):
-    return " ".join(f"{x:.2f},{y:.2f}" for x, y in ps)
+MIDDLE = 9.0   # the middle's radius (between the arms)
+ARM = 30.0     # from the centre to an arm's tip
+POWER = 2.4    # how sharply an arm tapers (higher: thinner arms)
+POINTS = 200   # round the outline
 
 out = ['<?xml version="1.0" encoding="UTF-8"?>',
-       '<!-- A starfish: a rigid middle and five soft arms (data-part, data-spine,',
-       '     data-limb-*), made by tools/gen_starfish.py. -->',
-       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-32 -32 64 64">',
-       f'  <circle cx="0" cy="0" r="{MIDDLE}" fill="#e8743b"/>']
-for k in range(5):
-    a = 2 * math.pi * k / 5 - math.pi / 2
-    root = MIDDLE * 0.55
-    spine = [turned(root + (ARM - TIP - root) * i / (JOINTS - 1), 0.0, a) for i in range(JOINTS)]
-    left, right = [], []
-    start = MIDDLE * 0.3
-    for i in range(SIDE + 1):
-        x = start + (ARM - TIP - start) * i / SIDE
-        w = BASE + (TIP - BASE) * (x - start) / (ARM - TIP - start)
-        left.append(turned(x, -w, a))
-        right.append(turned(x, w, a))
-    tip = [turned(ARM - TIP + TIP * math.sin(t), -TIP * math.cos(t), a)
-           for t in [math.pi * j / 6 for j in range(1, 6)]]
-    outline = left + tip + right[::-1]
-    out.append(f'  <g data-part="arm-{k}" data-spine="{points(spine)}"')
-    out.append('     data-limb-bend="1.0" data-limb-stiffness="3 6" data-limb-spring-damping="1.0"')
-    out.append('     data-limb-drag="1.0" data-limb-density="0.3">')
-    out.append(f'    <polygon points="{points(outline)}" fill="#e8743b"/>')
-    out.append('  </g>')
+       '<!-- A starfish: one outline, a middle and five arms, made by',
+       '     tools/gen_starfish.py. -->',
+       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-32 -32 64 64">']
+ps = []
+gap = 2 * math.pi / 5  # the angle between arms
+for i in range(POINTS):
+    a = 2 * math.pi * i / POINTS - math.pi / 2
+    off = (a + math.pi / 2) % gap  # the angle from the nearest arm's axis
+    off = min(off, gap - off)
+    r = MIDDLE + (ARM - MIDDLE) * (1.0 - off / (0.5 * gap)) ** POWER
+    ps.append((r * math.cos(a), r * math.sin(a)))
+out.append('  <polygon points="' + " ".join(f"{x:.2f},{y:.2f}" for x, y in ps) + '" fill="#e8743b"/>')
 out.append('</svg>')
 print("\n".join(out))

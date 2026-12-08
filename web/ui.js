@@ -20,7 +20,7 @@ const SCENES = [
     ["drift", "lattices drifting into each other"],
     ["wormhole", "shapes and ruins round a wormhole"],
     ["ruins", "ruins laid over flat ground, the hump and the throat"],
-    ["creatures", "jointed bodies: Displaced's creature and starfish"],
+    ["creatures", "Displaced's creature (a rigid head, soft limbs) and soft starfish"],
     ["shapes", "rigid shapes: corners and edges, piled, pushed, over the hump"],
 ];
 

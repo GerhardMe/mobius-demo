@@ -427,6 +427,19 @@ of drawn), the demo's scenes' worst strains as on the old mesh (wormhole
 shapes and creatures the same); pictures of wormhole, the shapes' throat
 in debug and a lattice going in. `make cache` laid anew.
 
+## Smaller creatures, a soft starfish (2026-12-08)
+
+The creatures were too big for the throat (the creature 132 units long,
+the throat 60 across) and ugly. Now a fifth the size (the creature 26
+long: scale 0.6, spacing 1.2, its head's radius 0.42, its particles' mass
+0.04 so the head and limbs weigh as before against each other); its skin
+a brighter green (Displaced's base colour at FILL_SHADE was all but
+black); the starfish one outline (tools/gen_starfish.py, no parts) filled
+as a soft, unbreakable body ("irregular": the triangular lattice
+stair-stepped its arms). Found: Mobius's "fitted" structure on the
+starfish gains speed at rest (2 to 24 units/s in 6 s; "triangle" and
+"irregular" stay still): its plan.
+
 ## B3. On phones and laptops — planned
 
 The demo is to run on a laptop and on a phone. Checked so far: headless
