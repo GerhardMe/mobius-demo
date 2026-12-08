@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The levels' pictures (web/previews/NAME.png, 640 × 400, shown smaller: the cards in the
-# Levels window): each scene a second in, from higher, zoomed 2.5 on its first body (drift 1.4); each new
+# Levels window): each scene a second in (globe and ring 9), from higher, the whole surface (drift zoomed 1.4 on its first body); each new
 # map's surface (new-NAME.png) from above at an angle. Inside nix develop,
 # after make (tools/shot.sh: headless Chromium on the GPU).
 set -euo pipefail
@@ -8,9 +8,10 @@ cd "$(git rev-parse --show-toplevel)"
 mkdir -p web/previews
 for scene in assets/scenes/*.json; do
     name=$(basename "$scene" .json)
-    zoom=2.5
+    zoom=0 at=1 tilt=1.0 # (the whole surface)
     [ "$name" = drift ] && zoom=1.4
-    tools/shot.sh "web/previews/$name.png" "$name" 1 0.3 1.0 0 640x400 $zoom
+    [ "$name" != drift ] && at=9 tilt=0.8 # (the globe's bodies met at the pole)
+    tools/shot.sh "web/previews/$name.png" "$name" $at 0.3 $tilt 0 640x400 $zoom
 done
 for surface in plane sphere torus wormhole; do
     tools/shot.sh "web/previews/new-$surface.png" "new:$surface" 0 0.5 0.7 0 640x400
