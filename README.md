@@ -6,20 +6,12 @@ Particle physics on curved surfaces, in the browser: [Mobius](https://github.com
 built for the web, its bodies sliding over humps and through wormhole throats,
 drawn as [Saddle](https://github.com/GerhardMe/saddle) drew them.
 
-- **WebGPU** where the browser has it: the physics steps on the GPU and the
-  bodies are drawn straight from its buffers (nothing read back). A button
-  (or P) switches the physics to the CPU and back while it runs; until
-  then the page picks the faster for each scene (Mobius's `PhysicsChoice`):
-  by its particles first (the CPU under 500, the GPU over 2,000), the CPU
-  kept while its step costs under 10 ms and it holds the display's rate,
-  else the two measured and the faster kept.
-- **WebGL2** where it does not (Firefox and Chromium on Linux, for now;
-  Firefox on Linux even with WebGPU on, as its WebGPU canvas flickers:
-  `?webgpu=1` tries it),
-  or where the browser cannot wait for the GPU (no JSPI: Safari, so every
-  browser on iOS; ui.js then loads `demo-nojspi.js`, the same objects
-  linked without JSPI): the physics on the CPU (threaded WebAssembly, or
-  one thread where the page cannot start threads), the same look.
+The physics runs on the CPU (Mobius has only that now), in threaded
+WebAssembly, or on one thread where the page cannot start threads (no
+cross-origin isolation). The drawing is WebGL2, which every current
+browser has, iOS's included. Nothing waits for the browser, so no
+browser features beyond those are needed (no JSPI, no WebGPU): a scene
+loads over a few frames, and the loading bar is painted between them.
 
 ## Run it locally
 
@@ -31,7 +23,8 @@ make serve          # http://localhost:8000/ (reloads itself on each build)
 ```
 
 The Scene window (the status bar's Scene) picks a scene, restarts, pauses,
-deletes what is selected; the status bar switches the physics. As in Saddle:
+deletes what is selected. As in Saddle (a body is a particle body or a
+shape, grabbed anywhere on it):
 
 | | mouse | touch |
 | --- | --- | --- |
@@ -45,21 +38,21 @@ deletes what is selected; the status bar switches the physics. As in Saddle:
 At a phone's width the status bar says only the scene and its speed, its
 toggles sized for a finger.
 
-Esc clears the selection, G the mesh, Space pause, P GPU
-or CPU. A body is grabbed while paused too (it alone moves). `?scene=NAME`
-and `?physics=cpu` (or `gpu`) start there.
+Esc clears the selection, G the mesh (and the physics' particles), Space pause. A body is grabbed while
+paused too (it alone moves). `?scene=NAME` starts there.
 
-Zoomed out, where a body's particles would lie under 6 pixels apart, it is
-drawn solid: its outline filled and outlined as the laid objects are, no
-nodes, no joins (its skin: Mobius's `Skin`), what broke off it as round
-chunks and dots; closer, its network. The pieces of a body switch with it.
-The `creatures` scene has jointed bodies (a rigid part and soft limbs from
-one drawing: Displaced's creature, starfish), selected, grabbed and deleted
-whole, their limbs left to the physics (held to their drawn shape by
-their joints' springs).
-`?solid=1` draws them solid always, `?solid=0` never.
-
-To try WebGPU on Linux: `chromium --enable-unsafe-webgpu --enable-features=Vulkan --use-angle=vulkan`.
+The bodies are drawn solid, filled and outlined as the laid objects are: a
+shape (a rigid body) as its drawing, each element in its colour; a body of
+particles as its particles and joins at their size (a lattice filled, a
+limb tapering, a circle a disc), what broke off it apart. The mesh (G, the
+Scene window's mesh) shows the physics instead: each particle and join,
+each shape's outline as it meets things. Selected, a body is outlined in
+white. The `creatures` scene has jointed bodies (a rigid shape and soft
+limbs from one drawing: Displaced's creature, its head and two eyes one
+shape, the eyes black and never outlined; starfish), selected, grabbed
+and deleted whole (grabbed whole, with shift, by its rigid shape), their
+limbs left to the physics (held to their drawn shape by their joints'
+springs).
 
 The page must be served cross-origin isolated (the threads share memory):
 `tools/serve.mjs` sends the two headers.
@@ -71,31 +64,30 @@ Caddy in front, autodeploy every 10 minutes): `scripts/server/redeploy.sh`
 pulls, builds with Nix (`nix build .#serve`: the site and its server, no
 dev tools) and restarts `mobiusDemo.service` (127.0.0.1:4323). A push to
 master is live within ten minutes. Keep `flake.lock`'s Mobius at the
-submodule's commit (`git -C mobius pull origin master && nix flake update mobius`).
+submodule's commit (`git -C mobius pull origin master && nix flake update mobius`;
+the Mobius repository is private, so Nix needs a GitHub token to fetch it:
+`--option access-tokens github.com=$(gh auth token)`, and the VPS one of
+its own).
 
 ## Checks
 
 `tools/shot.sh OUT.png [scene] [seconds] [turn] [tilt] [debug] [WxH] [close]`
-takes a picture in headless Chromium on the real GPU (`NOWEBGPU=1`: the
-WebGL2 fallback, `PHYSICS=cpu`: the CPU's physics; `GPU=intel`, the default,
-or `nvidia`: the card for Chromium's whole GPU process, here and in the two
-below), to set beside Saddle's
-`--view-save`. `node tools/page-shot.mjs URL OUT.png [SECONDS] [WxH]` takes
-the whole page (UI and canvas) through DevTools, printing its console
-(`--no-jspi`: as a browser without JSPI). `node tools/input-check.mjs
-URL OUTDIR [--touch] [--no-webgpu] [--flip]` drives the pointer (DevTools'
-mouse and touch events): grabs, selects, deletes, turns the camera,
-printing where bodies went and pictures of each step. `?nojspi=1` loads the build
-without JSPI anywhere. `?flip=SECONDS` switches
-the physics there and back.
+takes a picture in headless Chromium on the real GPU (`SOFTWARE=1`:
+SwiftShader; `GPU=intel`, the default, or `nvidia`: the card for
+Chromium's whole GPU process, here and in the two below), to set beside
+Saddle's `--view-save`. `node tools/page-shot.mjs URL OUT.png [SECONDS]
+[WxH]` takes the whole page (UI and canvas) through DevTools, printing its
+console. `node tools/input-check.mjs URL OUTDIR [--touch]` drives the
+pointer (DevTools' mouse and touch events): grabs, selects, deletes, turns
+the camera, printing where bodies went and pictures of each step.
 
 ## Layout
 
 | | |
 | --- | --- |
 | `mobius/` | the library (a submodule) |
-| `src/main.cpp` | the program: WebGPU or WebGL2, the scene, the frame loop, what the pointer does (grab, select, delete) |
-| `src/view.cpp`, `src/view_gl.cpp` | the map drawn as Saddle draws it, on WebGPU and WebGL2 |
+| `src/main.cpp` | the program: the scene, loading it, the frame loop, what the pointer does (grab, select, delete) |
+| `src/view.cpp`, `src/view_gl.cpp` | the map drawn as Saddle draws it: the camera, picking, the bodies' look and colours; WebGL2's passes |
 | `src/look.hpp` | Saddle's numbers for the look |
 | `web/` | the page (`index.html`, `style.css`, `ui.js`) and its icons |
 | `assets/` | the scenes, their surface and drawings (Mobius ships none) |

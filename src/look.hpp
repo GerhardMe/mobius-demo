@@ -1,5 +1,5 @@
 #pragma once
-#include "mobius/gpu/body_drawer.hpp"
+#include "mobius/mobius.hpp"
 #include <utility>
 
 // ---------------------------------------------------------------------------
@@ -8,7 +8,7 @@
 // of view, distance and turning; the background, the surface's two sides
 // and their light, the mesh's edges and the level's edge; the laid
 // objects' fill and outline; the bodies' colours, halos, joins, cores, lift
-// and stress, and when they are drawn solid.
+// and stress.
 // ---------------------------------------------------------------------------
 namespace look
 {
@@ -41,15 +41,20 @@ inline constexpr float OUTLINE_SHARE = 0.3f, OUTLINE_PIXELS = 2.0f;
 inline constexpr Rgba SELECTED_COLOUR = {255, 255, 255, 255};
 inline constexpr Rgba GRAB_COLOUR = {245, 245, 250, 255};
 inline constexpr float GRAB_PIXELS = 12.0f;
-// A body is drawn solid (its skin: one shape, filled and outlined as the
-// laid objects are) where its particles lie nearer than SOLID_PIXELS on the
-// window: zoomed out, where its network would be a blur of dots.
-inline constexpr float SOLID_PIXELS = 6.0f;
 // The colours of the textures drawings name (data-texture, a game's
-// skins: Displaced's player_skin and player_eye, their base colours).
-inline constexpr std::pair<const char *, Rgba> TEXTURE_COLOURS[] = {
-    {"player_skin.json", {58, 104, 50, 255}},
-    {"player_eye.json", {18, 16, 22, 255}},
+// skins: Displaced's player_skin and player_eye, their base colours), and
+// whether what is drawn in one is never outlined, nor outlines what it
+// meets (Displaced's map: the eyes black, the skin's outline stopping at
+// them).
+struct Texture
+{
+    const char *name;
+    Rgba colour;
+    bool quiet;
+};
+inline constexpr Texture TEXTURE_COLOURS[] = {
+    {"player_skin.json", {58, 104, 50, 255}, false},
+    {"player_eye.json", {18, 16, 22, 255}, true},
 };
 inline constexpr Rgba BLOOD = {150, 6, 10, 255};
 inline constexpr float CALM = 0.1f;

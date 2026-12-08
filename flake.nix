@@ -2,7 +2,8 @@
   description = "Mobius demo - particle physics on curved surfaces, in the browser";
 
   # The tools come from Mobius's flake (Emscripten, the libraries built for
-  # the web, its WebGPU, Node, Chromium); the sources from the submodule.
+  # the web, Node), Chromium for the checks from here; the sources from the
+  # submodule.
   inputs = {
     mobius.url = "github:GerhardMe/mobius";
     nixpkgs.follows = "mobius/nixpkgs";
@@ -38,7 +39,6 @@
             PUGIXML_WASM
             EIGEN_INCLUDE
             GLM_INCLUDE
-            EMDAWNWEBGPU
             ;
           configurePhase = ''
             export EM_CACHE=$TMPDIR/em-cache
@@ -68,12 +68,13 @@
 
         devShells.default = pkgs.mkShell {
           inputsFrom = [ shell ];
+          # Chromium to run the page headless (tools/shot.sh, the .mjs checks).
+          packages = [ pkgs.chromium ];
           inherit (shell)
             GC_WASM
             PUGIXML_WASM
             EIGEN_INCLUDE
             GLM_INCLUDE
-            EMDAWNWEBGPU
             ;
           shellHook = shell.shellHook + ''
             echo ""

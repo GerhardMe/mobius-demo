@@ -260,6 +260,7 @@
       "name": "crate",
       "file": "crate.svg",
       "spacing": 4,
+      "structure": "shape",
       "place": [
         1450,
         200

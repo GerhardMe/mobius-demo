@@ -305,34 +305,144 @@ through the hump (drawn as flat chords and triangles); so Mobius's plan,
 12: a shape a rigid body, a pose with its drawing walked from it, drawn
 on the surface. The scene stays, to show 12 as it lands.
 
-## B3. Both physics, on phones and laptops — planned (2026-12-06)
+## The CPU only: Mobius without its GPU (2026-12-08)
 
-The demo is to run its physics on the CPU and on the GPU, switched by
-hand and chosen by itself, on a laptop and on a phone. Checked so far:
-Chromium on Linux with flags (WebGPU), headless; WebKitGTK and Chromium
-without JSPI (the CPU); 390 × 844 in headless Chromium (the layout).
-Never on a real phone. What each is expected to give today:
+Mobius took its GPU physics out (WebGPU and GL devices, GpuPhysics,
+PhysicsChoice, the WebGPU body drawer) and gained shapes as rigid
+poses. The demo follows it:
 
-| | CPU | GPU (WebGPU) |
-| --- | --- | --- |
-| Laptop: Chromium (Linux, flags; Windows, macOS) | yes | yes |
-| Laptop: Firefox (Linux) | yes | no: WebGL2 by choice (its WebGPU canvas flickers; `?webgpu=1`) |
-| Laptop: Safari (macOS) | yes (no JSPI: the build without it) | no: needs WebGPU without waiting (Mobius) |
-| Android: Chrome | yes | yes, if it gives an adapter |
-| iPhone: any browser (all WebKit) | yes (no JSPI) | no: as Safari |
+- One renderer, WebGL2 (view_gl.cpp), drawing `meshBodies`'s triangles
+  (Mobius's `BodyLook`, was `BodyDrawer::Look`); view.cpp's WebGPU passes
+  are gone (~1,100 lines). The bodies drawn solid are the mesh's last
+  triangles (shape samples, alpha 128), now found by their alpha, since
+  Mobius no longer counts them.
+- One build, without JSPI: nothing waits now. A scene loads over three
+  frames (the bar saying "loading NAME", then "placing the bodies"), painted
+  between them, so the bar shows each stage as before and now in every
+  browser (the build without JSPI used to paint none). demo-nojspi.*, the
+  physics button, P, `?physics=`, `?webgpu=`, `?nojspi=`, `?flip=`, the
+  Firefox flicker rule and the display's rate are gone. The memory cap of
+  1 GB (iOS) is now on the one build.
+- Shapes grabbed anywhere on them (Mobius's `shapeAt`,
+  `Grab::startOnShape`), selected by a click or a box (their middle), and
+  deleted; counted among the bodies (the status bar said 4 bodies for
+  shapes, now 18).
+- The tools: no WebGPU adapter warm-up and no canvas overlay on the
+  NVIDIA, no `--no-webgpu`, `--no-jspi`, `--flip`, `PHYSICS=` or `NOWEBGPU=`
+  (`SOFTWARE=1`: SwiftShader). Chromium for the checks now comes from the
+  demo's flake (Mobius's shell no longer has it). Mobius's repository is
+  private now: `nix flake update mobius` needs a GitHub token
+  (`--option access-tokens github.com=$(gh auth token)`), and so will the
+  VPS's build.
+- Checked: demo.js 170 → 111 kB, demo.wasm 1.31 → 1.13 MB; `nix build
+  .#site` builds; pictures of break (from the front at 2 s, close in debug),
+  creatures and shapes drawn as before (solid zoomed out, the network close,
+  the creature's colours, the shapes as poses); tools/input-check with
+  the mouse (break) and touch at 390 × 844 (creatures): grabs move bodies
+  (255 and 140 units; 66 and 33), the others still while paused, select,
+  box, delete, Backspace, a scene loaded, no errors; a shape in `shapes`
+  grabbed while paused and dragged 150 px (it went to 314,361 for 312,362),
+  selected (its outline white), deleted (18 → 17 bodies).
 
-- **B3a. A self-check in the page** (`?selfcheck=1`): what it found (the
-  build, WebGPU or not and why, the adapter, threads or one), then each
-  physics a few seconds on one scene (the frames a second, the step's
-  time, errors), shown in a window to read off a phone (and copied to the
-  clipboard). Checked headless as now (Chromium with and without WebGPU,
-  without JSPI).
+## No skins: the creature one shape, the particles in debug (2026-12-08)
+
+Asked by the user: the creature as Displaced has it (its head and two eyes
+one rigid shape, only its limbs soft), the bodies drawn simply (no skins),
+shapes and circles drawn as filled shapes, the particles only in debug.
+
+- **Mobius** (its docs/DESIGN.md, "Jointed bodies", "Shapes", "Drawing the
+  bodies"): joints between a particle and a point of a shape
+  (`addShapeJoint`, `addShapeAngle`); overlapping loops as one outline
+  (`unionLoops`); a shape keeps its drawing in pieces (`Shape::drawing`, by
+  element); `JointedBody`'s rigid part one shape, the limbs held to it;
+  `Skin` taken out; `meshBodies` draws solid bodies plainly (particles as
+  discs and bands of their size, shapes as their drawings, a piece a shape
+  number: `BodyLook::pieceShapes`); `Grab::startOnShape` takes what moves
+  with it while paused. Checked: `tools/compare.sh`: every scene the same
+  but creature.json and creature-edge.json (which use the creature);
+  creature.json slides to rest as before (its middle 0.6 units from the
+  old run's after 8 s), 84 particles for 122, 1.70 ms a frame for 2.36;
+  creature-edge.json (laid half past the open edge) flies apart as it did
+  before (strain in the millions of per cent in both).
+- **The demo:** solid always, the networks in debug (the zoom's switch and
+  `?solid=` gone); each colour of a body a shape number of its own, the
+  palette two rows (fill, outline: white when selected), a texture's
+  colour "quiet" (look.hpp: Displaced's eyes) never outlined and not
+  outlining what it meets; the limbs in their part's colour, the head's
+  skin the same number (no line between them). A whole grab (shift) of a
+  jointed body by a limb holds its shape, steady, at the point grabbed.
+  The scenes' rigid drawings that never break are shapes now
+  (`"structure": "shape"`: the crates in creatures, wormhole and ruins, the
+  plank in wormhole); the brittle ones in break stay particles (they
+  break), drawn as their particles: their sides a little wavy.
+- Checked: pictures of creatures (close, solid and debug; wide), shapes
+  (the triangle as drawn, the circle a disc, the pile), the crate as a
+  shape, break and wormhole wide; tools/input-check: creatures with the
+  mouse (a limb grabbed paused moves the whole creature 203 units, the
+  others still; select, box, delete, Backspace, a scene loaded), break with
+  touch at 390 × 844, no errors; a limb grabbed whole (shift) dragged 150
+  px: the creature 181 units (210 without shift).
+
+## Nitpicks: limbs, debug, shading, the ruins (2026-12-08)
+
+- **The limbs grow out of the head:** each limb's base (its drawn outline
+  in front of its spine's root, along the head) is part of the head
+  shape's drawing, in the limb's colour (Mobius's `JointedBody`), and the
+  limbs are drawn as wide as their drawing (`BodyLook::solidScale`: 1 /
+  `LIMB_THICKNESS`; they collide at 0.75 of it). Small nicks are left at
+  two roots, where a base's cut meets a band.
+- **Debug** shows the drawing see-through (each piece filled at 45% and
+  outlined in its colour: the head under its eyes) with the particles and
+  joins; the shapes' old collision look is gone.
+- **Shading:** a solid body's every corner is lit by the surface's smooth
+  normal at its own point (was the flat triangle's under each particle:
+  patchy over a curve, jumping as particles crossed triangles); a lattice
+  over the hump now shades as the surface does.
+- **The ruins were slow:** the laid cache is keyed on the scene's text, and
+  making the crates shapes changed ruins.json and wormhole.json, so the
+  browser laid all 27 ruin objects itself (~2.4 s each). Mobius now keys
+  it on the text of what is laid only (bodies can change), from the text
+  and not the worked-out points (the web's maths rounds those otherwise);
+  `make cache` re-laid both. Checked: ruins read the cache, 60 fps, 0.24
+  ms a step; wormhole 60 fps.
+- Found, not new: the shapes scene steps in 15 ms in the browser (5.8
+  natively), as before today: the shapes are tested against every
+  particle and shape (Mobius's plan, Speed).
+
+## A coarser throat (2026-12-08)
+
+hump.obj (Saddle's generator) put the same 180 points round every ring,
+so at the throat's waist (radius 30) a side was a unit long, and the
+rings stood 1–2 units apart: 31,000 of its 50,400 triangles within 60
+units of the throat. `tools/gen_hump.py` makes the same surface with a
+ring's count halved towards the throat while its sides stay under 4
+units (180, 90, 45; a strip of triangles joins a ring to one twice its
+count) and the rings near the throat 4 units apart along the flare
+(Saddle's spacing beyond): 33,672 triangles, the throat (|y| < 30) 2,444
+for 12,000, its sides 4.8 units; the flare and the sheets (the hump) as
+they were. The view and the physics light and place by smooth normals,
+so it stays smooth. Checked: the objects lay as before (fills within 2%
+of drawn), the demo's scenes' worst strains as on the old mesh (wormhole
+2.0% for 1.7%, break 2.7% for 3.0%, drift 4.0% for 4.1%, hump 2.1%,
+shapes and creatures the same); pictures of wormhole, the shapes' throat
+in debug and a lattice going in. `make cache` laid anew.
+
+## B3. On phones and laptops — planned
+
+The demo is to run on a laptop and on a phone. Checked so far: headless
+Chromium (the GPU through ANGLE's Vulkan, and SwiftShader), 390 × 844 for
+the layout; before this change also WebKitGTK. Never on a real phone. With
+the physics on the CPU and WebGL2 only, every current browser should run
+it (Chromium, Firefox, Safari, Android's Chrome, every iOS browser).
+
+- **B3a. A self-check in the page** (`?selfcheck=1`): what it found (WebGL2's
+  renderer, threads or one), then a few seconds of one scene (the frames a
+  second, the step's time, errors), shown in a window to read off a phone
+  (and copied to the clipboard).
 - **B3b. Run on the real devices**, the user's: the laptop's browsers and
   a phone (Android and an iPhone if there is one), live or on the dev
   server over the network (cross-origin isolated: served by
   tools/serve.mjs). What fails, fixed here or in Mobius.
-- **B3c. The GPU on iPhones and Safari**: waits on Mobius's WebGPU
-  without waiting (its plan).
 
 ## Next
 

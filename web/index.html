@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mobius</title>
-<meta name="description" content="Particle physics on curved surfaces, in your browser: bodies slide over humps and through wormholes, on the GPU (WebGPU) or the CPU.">
+<meta name="description" content="Particle physics on curved surfaces, in your browser: bodies slide over humps and through wormholes, on the CPU, in WebAssembly threads.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
@@ -14,14 +14,13 @@
   The demo's page, in mandel.page's manner: a status bar on top (what runs,
   and the windows' toggles), the canvas under it, and floating windows (drag
   them by their header, ─ to close). ui.js drives
-  it; demo.js is Mobius and the view (ui.js loads it; demo-nojspi.js where
-  the browser has no JSPI).
+  it; demo.js is Mobius and the view (ui.js loads it).
 -->
 <div id="app">
   <div id="statusBar">
     <div id="status"><span id="statusFull" class="wide">loading…</span><span id="statusShort" class="narrow">loading…</span></div>
     <div class="right">
-      <span id="sceneToggle" class="toggle">Scene</span><span class="bar">|</span><span id="physicsToggle" class="toggle" title="P">Physics: GPU</span><span class="bar wide">|</span><a class="toggle wide" href="https://gerhard.page">Built by Gerhard</a>
+      <span id="sceneToggle" class="toggle">Scene</span><span class="bar wide">|</span><a class="toggle wide" href="https://gerhard.page">Built by Gerhard</a>
     </div>
   </div>
 

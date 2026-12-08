@@ -11,10 +11,8 @@ using namespace mobius;
 using namespace look;
 
 // ---------------------------------------------------------------------------
-// The view on WebGL2, where the browser has no WebGPU: Saddle's GlMap (its
-// OpenGL 3.3 shaders, in GLSL ES 3.00), the bodies made on the CPU
-// (meshBodies) as the physics runs there. The same passes as on WebGPU:
-// the surface (lit per corner; each sample its colour or its laid shape),
+// The view on WebGL2: Saddle's GlMap (its OpenGL 3.3 shaders, in GLSL ES
+// 3.00), the bodies meshed by Mobius (meshBodies). Its passes: the surface (lit per corner; each sample its colour or its laid shape),
 // resolved over the background (the laid shapes filled or outlined), in
 // debug its edges, the frame's triangles (the level's edge, the bodies),
 // into a picture SUPERSAMPLE times the canvas, then averaged onto it.
@@ -127,9 +125,11 @@ out vec4 fragColor;
 void main() { fragColor = vColour; })";
 
 // The resolve pass (GlMap's RESOLVE_FS, MapView::paintLaid): nothing drawn
-// left alone (the background), the plain surface as it is, a laid shape's
-// sample its fill, or its outline where a sample within the band shows no
-// shape, or within half of it another; lit as the surface there.
+// left alone (the background), the plain surface as it is, a shape's
+// sample its fill (the palette's first row), or its outline (its second)
+// where a sample within the band shows no shape, or within half of it
+// another that is not quiet (fill alpha 0: an eye); a quiet one never
+// outlined; lit as the surface there.
 const char *RESOLVE_FS = R"(#version 300 es
 precision highp float;
 precision highp int;
@@ -150,8 +150,9 @@ void main()
         return;
     }
     int shape = shapeOf(t);
-    bool edge = false;
-    for (int dy = -uBand; dy <= uBand && !edge; dy++)
+    vec4 fill = texelFetch(uPalette, ivec2(shape, 0), 0);
+    bool edge = false, quiet = fill.a < 0.5;
+    for (int dy = -uBand; dy <= uBand && !edge && !quiet; dy++)
         for (int dx = -uBand; dx <= uBand && !edge; dx++)
         {
             int d2 = dx * dx + dy * dy;
@@ -159,9 +160,10 @@ void main()
             if (d2 == 0 || d2 > uBand * uBand || q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y)
                 continue;
             int other = shapeOf(texelFetch(uScene, q, 0));
-            edge = other == 0 || (other != shape && 4 * d2 <= uBand * uBand);
+            edge = other == 0 || (other != shape && 4 * d2 <= uBand * uBand &&
+                                  texelFetch(uPalette, ivec2(other, 0), 0).a > 0.5);
         }
-    vec3 c = texelFetch(uPalette, ivec2(shape, 0), 0).rgb;
+    vec3 c = edge ? texelFetch(uPalette, ivec2(shape, 1), 0).rgb : fill.rgb;
     fragColor = vec4(min(c * (edge ? uOutlineShade : uFillShade) * t.b, vec3(1.0)), 1.0);
 })";
 
@@ -266,11 +268,10 @@ void makeTexture(unsigned &tex)
 } // namespace
 
 // ---------------------------------------------------------------------------
-// initGl — see the header.
+// init — see the header.
 // ---------------------------------------------------------------------------
-bool View::initGl()
+bool View::init()
 {
-    onGl = true;
     glSurface = program(SURFACE_VS, SURFACE_FS, "the surface");
     glWire = program(SURFACE_VS, WIRE_FS, "the mesh's edges");
     glResolve = program(SCREEN_VS, RESOLVE_FS, "the laid shapes");
@@ -294,13 +295,13 @@ bool View::initGl()
 }
 
 // ---------------------------------------------------------------------------
-// uploadSurfaceGl — the surface's corners (position, normal, the triangle's
+// uploadSurface — the surface's corners (position, normal, the triangle's
 // laid pieces' first and end); the pieces in glLaid (two texels a piece:
 // corners a, b; c and its shape; DATA_WIDTH a row) and the shapes' colours
 // in glPalette (texel s shape s's), as GlMap::setSurface. Each at least a
 // texel, so the shaders always read a whole texture.
 // ---------------------------------------------------------------------------
-void View::uploadSurfaceGl()
+void View::uploadSurface()
 {
     glBindVertexArray(glSurfaceVao);
     glBindBuffer(GL_ARRAY_BUFFER, glSurfaceVbo);
@@ -320,23 +321,24 @@ void View::uploadSurfaceGl()
     std::copy(pieceData.begin(), pieceData.end(), data.begin());
     makeTexture(glLaid);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, DATA_WIDTH, rows, 0, GL_RGBA, GL_FLOAT, data.data());
-    uploadPaletteGl();
+    uploadPalette();
 }
 
-void View::uploadPaletteGl()
+// The shapes' colours alone (the bodies' added: makeLook): two rows, the
+// fills, then the outlines.
+void View::uploadPalette()
 {
-    std::vector<float> palette = paletteData;
-    if (palette.empty())
-        palette.assign(4, 1.0f);
+    std::vector<float> palette = fillData;
+    palette.insert(palette.end(), lineData.begin(), lineData.end());
     makeTexture(glPalette);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, static_cast<GLsizei>(palette.size() / 4), 1, 0, GL_RGBA, GL_FLOAT,
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, static_cast<GLsizei>(fillData.size() / 4), 2, 0, GL_RGBA, GL_FLOAT,
                  palette.data());
 }
 
 // ---------------------------------------------------------------------------
-// drawGl — see the header.
+// draw — see the header.
 // ---------------------------------------------------------------------------
-void View::drawGl(int w, int h, const ParticleWorld &world, const ParticleSpace &space, const Scene::Made &made)
+void View::draw(int w, int h, const ParticleWorld &world, const ParticleSpace &space, const Scene::Made &made)
 {
     sampling = SUPERSAMPLE;
     const int tw = w * sampling, th = h * sampling;
@@ -371,11 +373,18 @@ void View::drawGl(int w, int h, const ParticleWorld &world, const ParticleSpace 
     std::vector<Vertex> edge, grab;
     edgeTriangles(edge);
     grabTriangles(grab);
-    meshBodies(world, space, makeLook(world, space, made), mesh);
-    // (The bodies drawn solid: their skins' shape samples, the mesh's last
-    // vertices, drawn with the surface.)
-    const size_t solid = std::min(mesh.size(), static_cast<size_t>(solidVertices));
-    const size_t network = mesh.size() - solid;
+    meshBodies(world, space, makeLook(world, made), mesh);
+    // (The bodies drawn solid: their shape samples, the mesh's last
+    // triangles (alpha 128; or one not drawn: alpha 0, all its
+    // corners at 0), drawn with the surface.)
+    auto sample = [&](size_t v) {
+        const BodyVertex &b = mesh[v];
+        return b.colour.a == 128 || (b.colour.a == 0 && b.x == 0.0f && b.y == 0.0f && b.z == 0.0f);
+    };
+    size_t network = mesh.size() - mesh.size() % 3;
+    while (network >= 3 && sample(network - 3))
+        network -= 3;
+    const size_t solid = mesh.size() - network;
     std::vector<BodyVertex> frame(edge.size() + network);
     for (size_t k = 0; k < edge.size(); k++)
         frame[k] = {edge[k].x, edge[k].y, edge[k].z, edge[k].colour};
