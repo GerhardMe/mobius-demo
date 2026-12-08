@@ -15,14 +15,54 @@ const $ = id => document.getElementById(id);
 
 // The scenes Mobius brings (assets/scenes), each a line of what it shows.
 const SCENES = [
-    ["break", "crates thrown at a throat and a hump"],
-    ["hump", "a lattice over a hump, one into a throat"],
-    ["drift", "lattices drifting into each other"],
-    ["wormhole", "shapes and ruins round a wormhole"],
-    ["ruins", "ruins laid over flat ground, the hump and the throat"],
-    ["creatures", "Displaced's creature (a rigid head, soft limbs) and soft starfish"],
-    ["shapes", "rigid shapes: corners and edges, piled, pushed, over the hump"],
+    ["drift", "the wormhole: lattices drift into each other round still blocks; the creature into the throat"],
+    ["globe", "a sphere: bodies set off side by side to the north meet at the pole"],
+    ["ring", "a torus: bodies round its outside and through its hole"],
 ];
+// The surfaces a new map can be made on (assets/surfaces; new:NAME), each a
+// line of what it is.
+const SURFACES = [
+    ["plane", "flat ground, open at its edges"],
+    ["sphere", "closed, curved alike everywhere"],
+    ["torus", "a ring: curved outwards outside, saddle-shaped inside"],
+    ["wormhole", "two sheets joined by a wormhole's throat, a hump on one"],
+];
+// The toolbox. Shapes: an outline shape, rigid (a shape body), dynamic (a
+// body of particles, of the stiffness and strength chosen) or static
+// (walls). Models: the drawings (in assets/objects), each made as set here:
+// static or a body of a material, its size, its particles across it
+// (across).
+const SHAPES = [
+    { name: "square", shape: "square", size: 24 },
+    { name: "circle", shape: "circle", size: 20 },
+    { name: "triangle", shape: "triangle", size: 30 },
+];
+const MODELS = [
+    { name: "crate", file: "crate.svg", size: 24, across: 8, stiffness: "rigid", strength: "brittle", structure: "triangle" },
+    { name: "plank", file: "plank.svg", size: 40, stiffness: "rigid", strength: "strong", structure: "shape" },
+    { name: "blob", file: "blob.svg", size: 28, across: 10, stiffness: "soft", strength: "tough", structure: "irregular" },
+    { name: "ball", file: "ball.svg", size: 20, across: 8, stiffness: "soft", strength: "unbreakable", structure: "triangle" },
+    { name: "starfish", file: "starfish.svg", size: 18, across: 24, stiffness: "soft", strength: "unbreakable", structure: "irregular" },
+    { name: "creature", file: "creature.svg", size: 26, stiffness: "rigid", strength: "unbreakable", structure: "triangle" },
+    { name: "ruin", file: "ruin.svg", size: 60, still: true },
+    { name: "shrine", file: "cow_shrine.svg", size: 50, still: true },
+];
+// The shapes' choices: how one is made, and a dynamic one's material.
+const CHOICES = {
+    kind: ["rigid", "dynamic", "static"],
+    stiffness: ["rigid", "soft", "softer"],
+    strength: ["brittle", "strong", "tough", "unbreakable"],
+};
+const shapeChoice = { kind: "rigid", stiffness: "soft", strength: "tough" };
+// The outline shapes' icons (the models' are their files).
+const ICONS = {
+    square: '<svg viewBox="-12 -12 24 24"><rect x="-9" y="-9" width="18" height="18" fill="#ffd65a" fill-opacity="0.5" stroke="#ffd65a"/></svg>',
+    circle: '<svg viewBox="-12 -12 24 24"><circle r="9" fill="#78dcff" fill-opacity="0.5" stroke="#78dcff"/></svg>',
+    triangle: '<svg viewBox="-12 -12 24 24"><polygon points="0,-10 9,8 -9,8" fill="#ff82aa" fill-opacity="0.5" stroke="#ff82aa"/></svg>',
+};
+
+// A scene's name as shown (a new map's: its surface's).
+const shown = name => name.startsWith("new:") ? `new ${name.slice(4).replace("_", " ")}` : name;
 
 const state = { scene: "", bodies: 0, particles: 0, surface: "", paused: false, fps: 0, stepMs: 0, said: "" };
 
@@ -47,8 +87,8 @@ window.mobiusLoading = what => loading(what || null);
 function statusText() {
     const parts = [], short = [];
     if (state.scene) {
-        parts.push(`${state.scene}: ${state.bodies} bodies, ${state.particles} particles on ${state.surface.replace(/\.obj$/, "")}`);
-        short.push(state.scene);
+        parts.push(`${shown(state.scene)}: ${state.bodies} bodies, ${state.particles} particles on ${state.surface.replace(/\.obj$/, "")}`);
+        short.push(shown(state.scene));
     }
     if (state.fps) {
         parts.push(`${Math.round(state.fps)} fps, step ${state.stepMs.toFixed(2)} ms`);
@@ -63,13 +103,13 @@ function showStatus() {
     const [full, short] = statusText();
     $("statusFull").textContent = full;
     $("statusShort").textContent = short;
-    $("pause").textContent = state.paused ? "play" : "pause";
-    $("pause").classList.toggle("on", state.paused);
-    for (const li of $("scenes").children) li.classList.toggle("on", li.dataset.name === state.scene);
+    for (const card of document.querySelectorAll(".card")) card.classList.toggle("on", card.dataset.name === state.scene);
+    $("levelsToggle").classList.toggle("on", !$("levelsWindow").classList.contains("hidden"));
 }
 
 window.mobiusScene = (name, bodies, particles, surface) => {
     loading(null);
+    if (picked) sendTool();
     Object.assign(state, { scene: name, bodies, particles, surface, said: "" });
     showStatus();
 };
@@ -109,7 +149,11 @@ function windowed(win) {
     let from = null;
     header.addEventListener("pointerdown", e => {
         if (e.target.closest(".appClose")) return;
-        from = { x: e.clientX - win.offsetLeft, y: e.clientY - win.offsetTop };
+        // (Placed where it shows: a centred one's transform taken off.)
+        const r = win.getBoundingClientRect();
+        win.style.transform = "none";
+        win.style.left = r.left + "px";
+        from = { x: e.clientX - r.left, y: e.clientY - r.top };
         header.setPointerCapture(e.pointerId);
     });
     header.addEventListener("pointermove", e => {
@@ -121,7 +165,7 @@ function windowed(win) {
         win.style.right = "auto";
     });
     header.addEventListener("pointerup", () => (from = null));
-    win.querySelector(".appClose").addEventListener("click", () => win.classList.add("hidden"));
+    win.querySelector(".appClose").addEventListener("click", () => { win.classList.add("hidden"); showStatus(); });
 }
 
 // ------------------ the pointer: camera, grab, select ------------------
@@ -190,6 +234,7 @@ canvas.addEventListener("pointerdown", e => {
         return;
     }
     gesture.mode = "press";
+    if (picked) return; // (the tool's: a tap puts one, a drag sizes it)
     gesture.particle = call("demo_body_at", p.x, p.y, REACH[e.pointerType] || 12);
     if (e.pointerType !== "mouse" && gesture.particle < 0)
         gesture.timer = setTimeout(() => {
@@ -203,6 +248,7 @@ canvas.addEventListener("pointerdown", e => {
 canvas.addEventListener("pointermove", e => {
     const p = at(e);
     if (e.pointerType === "mouse") hover = p;
+    if (picked && e.pointerType === "mouse" && !gesture.mode) call("demo_ghost", p.x, p.y);
     if (!pointers.has(e.pointerId)) return hoverOver(p, e.pointerType);
     const last = pointers.get(e.pointerId);
     pointers.set(e.pointerId, p);
@@ -215,6 +261,13 @@ canvas.addEventListener("pointermove", e => {
         return;
     }
     if (e.pointerId !== gesture.id) return;
+    if (gesture.mode === "press" && picked && Math.hypot(p.x - gesture.x0, p.y - gesture.y0) >= (DRAG[gesture.type] || 4))
+        gesture.mode = "stretch";
+    if (gesture.mode === "stretch") {
+        const got = call("demo_stretch", gesture.x0, gesture.y0, p.x, p.y);
+        if (got > 0) { size = got; showTool(); }
+        return;
+    }
     if (gesture.mode === "press" && Math.hypot(p.x - gesture.x0, p.y - gesture.y0) >= (DRAG[gesture.type] || 4)) {
         clearTimeout(gesture.timer);
         if (gesture.particle >= 0 && call("demo_grab", gesture.particle, p.x, p.y, gesture.shift ? 1 : 0)) {
@@ -244,7 +297,11 @@ function pointerUp(e) {
         return;
     }
     if (e.pointerId !== gesture.id) return;
-    if (gesture.mode === "press" && e.type === "pointerup")
+    if (gesture.mode === "press" && e.type === "pointerup" && picked)
+        call("demo_place", p.x, p.y); // a tap with a tool: one put there
+    else if (gesture.mode === "stretch" && e.type === "pointerup")
+        call("demo_place", gesture.x0, gesture.y0); // as sized and turned
+    else if (gesture.mode === "press" && e.type === "pointerup")
         call("demo_select", gesture.particle, gesture.shift ? 1 : 0); // a click, a tap
     else if (gesture.mode === "box" && e.type === "pointerup")
         call("demo_box", gesture.x0, gesture.y0, p.x, p.y, gesture.shift ? 1 : 0);
@@ -264,16 +321,114 @@ function hoverOver(p, type) {
         if (!gesture.mode) canvas.style.cursor = call("demo_body_at", hover.x, hover.y, REACH.mouse) >= 0 ? "grab" : "";
     });
 }
-canvas.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hover = { x: -1, y: -1 }; });
+canvas.addEventListener("pointerleave", e => {
+    if (e.pointerType === "mouse") hover = { x: -1, y: -1 };
+    call("demo_ghost", -1, -1);
+});
 
 canvas.addEventListener("wheel", e => {
     e.preventDefault();
     call("demo_camera", 2, e.deltaY < 0 ? 1 : -1, 0);
 }, { passive: false });
 
+// ------------------ the toolbox ------------------
+
+// The tool picked (its SHAPES or MODELS entry; null: none), as the demo
+// makes it (toolSpec: a shape by shapeChoice), its size and turn (a pick
+// starts them at its own; a drag on the surface sets them: demo_stretch).
+let picked = null, size = 24, turn = 0;
+function made(t) {
+    if (t.file) return { across: 6, still: false, stiffness: "rigid", strength: "strong", structure: "shape", ...t };
+    const k = shapeChoice.kind;
+    return { ...t, across: 7, still: k === "static", stiffness: k === "dynamic" ? shapeChoice.stiffness : "rigid",
+             strength: k === "dynamic" ? shapeChoice.strength : "unbreakable", structure: k === "dynamic" ? "triangle" : "shape" };
+}
+function sendTool() {
+    if (!ready()) return;
+    const t = picked ? made(picked) : {};
+    Module.ccall("demo_tool", null, ["string", "string", "number", "string", "string", "string", "number", "number", "number"],
+                 [t.shape || "", t.file || "", t.still ? 1 : 0, t.stiffness || "rigid", t.strength || "strong",
+                  t.structure || "shape", size, turn, t.across || 6]);
+    if (!picked) call("demo_ghost", -1, -1);
+}
+function showTool() {
+    for (const el of document.querySelectorAll(".tool")) el.classList.toggle("on", !!picked && el.dataset.name === picked.name);
+    for (const row of document.querySelectorAll(".choice"))
+        for (const w of row.children) w.classList.toggle("on", w.textContent === shapeChoice[row.dataset.row]);
+    for (const el of document.querySelectorAll(".soft")) el.classList.toggle("hidden", shapeChoice.kind !== "dynamic");
+    $("toolHint").textContent = picked
+        ? `${picked.name}, ${Math.round(size)} units: tap to put one there, or drag from its middle to size and turn it`
+        : "drag one onto the surface, or pick one and drag on the surface";
+    $("toolboxToggle").classList.toggle("on", !$("toolbox").classList.contains("hidden"));
+}
+// Picks a tool (again: puts it away, unless keep), at its own size, unturned.
+function pick(t, keep = false) {
+    picked = picked && picked.name === t.name && !keep ? null : t;
+    size = t.size;
+    turn = 0;
+    sendTool();
+    showTool();
+}
+// A tile: picked by a tap; dragged onto the canvas, put where it is let go
+// (its outline following the pointer over the surface).
+function tile(list, t) {
+    const div = document.createElement("div");
+    div.className = "tool";
+    div.dataset.name = t.name;
+    div.innerHTML = (t.file ? `<img alt="" draggable="false" src="objects/${t.file}">` : ICONS[t.shape]) + t.name;
+    let from = null, dragging = false;
+    div.addEventListener("pointerdown", e => {
+        from = { x: e.clientX, y: e.clientY };
+        dragging = false;
+        div.setPointerCapture(e.pointerId);
+        e.preventDefault();
+    });
+    div.addEventListener("pointermove", e => {
+        if (!from) return;
+        if (!dragging && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 6) {
+            dragging = true;
+            pick(t, true);
+        }
+        if (dragging) {
+            const p = at(e), over = document.elementFromPoint(e.clientX, e.clientY) === canvas;
+            call("demo_ghost", over ? p.x : -1, over ? p.y : -1);
+        }
+    });
+    const up = e => {
+        if (!from) return;
+        if (!dragging) pick(t);
+        else if (document.elementFromPoint(e.clientX, e.clientY) === canvas) {
+            const p = at(e);
+            call("demo_place", p.x, p.y);
+        }
+        from = null;
+    };
+    div.addEventListener("pointerup", up);
+    div.addEventListener("pointercancel", () => (from = null));
+    $(list).appendChild(div);
+}
+for (const t of SHAPES) tile("shapes", t);
+for (const t of MODELS) tile("models", t);
+for (const row of document.querySelectorAll(".choice"))
+    for (const word of CHOICES[row.dataset.row]) {
+        const span = document.createElement("span");
+        span.textContent = word;
+        span.addEventListener("click", () => {
+            shapeChoice[row.dataset.row] = word;
+            if (picked && picked.shape) sendTool();
+            showTool();
+        });
+        row.appendChild(span);
+    }
+windowed($("toolbox"));
+$("toolboxToggle").addEventListener("click", () => { $("toolbox").classList.toggle("hidden"); showTool(); });
+showTool();
+
 window.mobiusSelected = n => {
-    $("delete").classList.toggle("hidden", n === 0);
+    state.selected = n;
+    for (const id of ["deleteToggle", "deleteBar"]) $(id).classList.toggle("hidden", n === 0);
 };
+$("deleteToggle").addEventListener("click", () => deleteBodies());
 window.mobiusCounts = (bodies, particles) => {
     Object.assign(state, { bodies, particles });
     showStatus();
@@ -289,26 +444,40 @@ function deleteBodies(x = -1, y = -1) {
 
 // ------------------ wiring ------------------
 
-for (const [name, about] of SCENES) {
-    const li = document.createElement("li");
-    li.dataset.name = name;
-    li.innerHTML = `<span>${name}</span><span class="about">${about}</span>`;
-    li.addEventListener("click", () => loadScene(name));
-    $("scenes").appendChild(li);
+// The levels: a card per scene and per surface (a picture made by
+// tools/previews.sh, the name, its line); one picked is loaded, the window
+// closed.
+function card(list, name, label, about) {
+    const div = document.createElement("div");
+    div.className = "card";
+    div.dataset.name = name;
+    div.innerHTML = `<img alt="" loading="lazy" src="previews/${name.replace(":", "-")}.png"><div class="name">${label}</div><div class="about">${about}</div>`;
+    div.addEventListener("click", () => {
+        loadScene(name);
+        $("levelsWindow").classList.add("hidden");
+        showStatus();
+    });
+    $(list).appendChild(div);
 }
-windowed($("sceneWindow"));
-if (window.innerWidth <= 768) $("sceneWindow").classList.add("hidden");
-$("sceneToggle").addEventListener("click", () => $("sceneWindow").classList.toggle("hidden"));
-$("restart").addEventListener("click", () => state.scene && loadScene(state.scene));
-$("pause").addEventListener("click", () => { state.paused = toggle(0) === 1; showStatus(); });
-$("delete").addEventListener("click", () => deleteBodies());
-$("mesh").addEventListener("change", () => { $("mesh").checked = toggle(1) === 1; });
+for (const [name, about] of SCENES) card("scenes", name, name, about);
+for (const [name, about] of SURFACES) card("surfaces", "new:" + name, name.replace("_", " "), about);
+windowed($("levelsWindow"));
+$("levelsToggle").addEventListener("click", () => { $("levelsWindow").classList.toggle("hidden"); showStatus(); });
+// Open at first unless the address names a scene.
+if (!new URLSearchParams(location.search).has("scene")) $("levelsWindow").classList.remove("hidden");
 window.addEventListener("keydown", e => {
     if (e.target.closest("input")) return;
     if (e.code === "Delete" || e.code === "Backspace") { deleteBodies(hover.x, hover.y); e.preventDefault(); }
-    else if (e.code === "Escape") call("demo_clear");
+    else if (e.code === "Escape") {
+        if (!$("levelsWindow").classList.contains("hidden")) { $("levelsWindow").classList.add("hidden"); showStatus(); }
+        else if (picked) { picked = null; sendTool(); showTool(); }
+        else call("demo_clear");
+    }
+    else if (e.code === "KeyT") { $("toolbox").classList.toggle("hidden"); showTool(); }
+    else if (e.code === "KeyL") { $("levelsWindow").classList.toggle("hidden"); showStatus(); }
     else if (e.code === "Space") { state.paused = toggle(0) === 1; showStatus(); e.preventDefault(); }
-    else if (e.code === "KeyG") $("mesh").checked = toggle(1) === 1;
+    else if (e.code === "KeyG") toggle(1);
+    else if (e.code === "KeyR" && state.scene) loadScene(state.scene);
 });
 showStatus();
 

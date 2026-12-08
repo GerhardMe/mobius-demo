@@ -22,37 +22,51 @@ nix develop
 make serve          # http://localhost:8000/ (reloads itself on each build)
 ```
 
-The Scene window (the status bar's Scene) picks a scene, restarts, pauses,
-deletes what is selected. As in Saddle (a body is a particle body or a
-shape, grabbed anywhere on it):
+The status bar's **Levels** (L) opens the levels: a card for each scene,
+and a new, empty map on a surface (a plane, a sphere, a torus, a double
+the wormhole). It opens at first, unless the address
+names a scene (`?scene=NAME`, `?scene=new:sphere`). **Toolbox** (T) puts
+things on the surface: shapes (a square, a circle, a triangle; rigid,
+dynamic of a stiffness and strength, or static: walls) and models (the
+drawings, each made as set: crate, plank, blob, ball, starfish, creature;
+a ruin and a shrine static). Drag a tile onto the surface, or pick one
+(it follows the pointer) and tap the surface to put one there, or press
+where its middle goes and drag out: how far sets its size, which way its
+turn. Esc puts it away; while one is picked, a press on the surface is
+its, not a grab. As in Saddle (a body is a particle body or a shape,
+grabbed anywhere on it):
 
 | | mouse | touch |
 | --- | --- | --- |
 | grab a body (drag it along the surface) | drag from it (shift: the whole body, not turning) | one finger from it |
 | select a body | click it (shift adds; on nothing: none) | tap it (on nothing: none) |
 | select by a box | shift + drag from nothing | long press on nothing, then drag |
-| delete | Delete or Backspace (nothing selected: the body under the cursor) | the Scene window's delete |
+| delete | Delete or Backspace (nothing selected: the body under the cursor), or the status bar's Delete | the status bar's Delete (shown while something is selected) |
 | turn the camera | drag from nothing (or middle drag) | one finger from nothing |
 | move it, zoom | right drag, the wheel | two fingers: together, pinch |
 
 At a phone's width the status bar says only the scene and its speed, its
 toggles sized for a finger.
 
-Esc clears the selection, G the mesh (and the physics' particles), Space pause. A body is grabbed while
-paused too (it alone moves). `?scene=NAME` starts there.
+Esc closes the levels, puts the tool away, or clears the selection; G
+shows the mesh (and the physics' particles), Space pauses, R restarts the
+scene. A body is grabbed while paused too (it alone moves).
 
 The bodies are drawn solid, filled and outlined as the laid objects are: a
 shape (a rigid body) as its drawing, each element in its colour; a body of
 particles as its particles and joins at their size (a lattice filled, a
-limb tapering, a circle a disc), what broke off it apart. The mesh (G, the
-Scene window's mesh) shows the physics instead: each particle and join,
+limb tapering, a circle a disc), what broke off it apart. The mesh (G)
+shows the physics instead: each particle and join,
 each shape's outline as it meets things. Selected, a body is outlined in
-white. The `creatures` scene has jointed bodies (a rigid shape and soft
-limbs from one drawing: Displaced's creature, its head and two eyes one
-shape, the eyes black and never outlined) and soft starfish, selected, grabbed
-and deleted whole (grabbed whole, with shift, by its rigid shape), their
-limbs left to the physics (held to their drawn shape by their joints'
-springs).
+white. The creature (Displaced's, a rigid head and two eyes one shape,
+soft limbs) is selected, grabbed and deleted whole (grabbed whole, with
+shift, by its head), its limbs left to the physics.
+
+Three levels: **drift** (the default, on the wormhole: sheets drifting
+into each other round still blocks, the creature into the throat),
+**globe** (a sphere: bodies set off side by side to the north meet at the
+pole) and **ring** (a torus: bodies round its outside and through its
+hole).
 
 The page must be served cross-origin isolated (the threads share memory):
 `tools/serve.mjs` sends the two headers.
@@ -89,7 +103,7 @@ the camera, printing where bodies went and pictures of each step.
 | `src/main.cpp` | the program: the scene, loading it, the frame loop, what the pointer does (grab, select, delete) |
 | `src/view.cpp`, `src/view_gl.cpp` | the map drawn as Saddle draws it: the camera, picking, the bodies' look and colours; WebGL2's passes |
 | `src/look.hpp` | Saddle's numbers for the look |
-| `web/` | the page (`index.html`, `style.css`, `ui.js`) and its icons |
+| `web/` | the page (`index.html`, `style.css`, `ui.js`), its icons, the levels' pictures (`previews/`: `make previews`) |
 | `assets/` | the scenes, their surface and drawings (Mobius ships none) |
 | `cache/` | the scenes' objects laid out (`make cache` after changing a scene: natively, by Mobius's mobius-check) |
 | `scripts/server/` | the VPS's hook and unit |

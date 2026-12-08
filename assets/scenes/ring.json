@@ -1,0 +1,16 @@
+{
+  "surface": "torus.obj",
+  "scale": 800,
+  "duration": 20,
+  "moments": [0, 5, 10, 15, 20],
+  "bodies": [
+    {"name": "lattice east", "shape": "lattice", "columns": 10, "rows": 6, "spacing": 4, "at": [400.0, 0.0, 0.0], "towards": [-0.0, 0, 1.0], "speed": 35, "material": "soft", "strength": "tough"},
+    {"name": "lattice west", "shape": "lattice", "columns": 10, "rows": 6, "spacing": 4, "at": [69.46, 0.0, 393.92], "towards": [0.98, 0, -0.17], "speed": 35, "material": "rigid", "strength": "brittle"},
+    {"name": "crate through the hole", "file": "crate.svg", "spacing": 2.5, "particleRadius": 1.25, "at": [-323.25, 96.99, -117.65], "towards": [0.81, 0.5, 0.3], "speed": 30, "material": "brittle"},
+    {"name": "square round the tube", "shape": "square", "size": 30, "structure": "shape", "at": [-79.35, 96.99, -218.01], "towards": [0.3, -0.5, 0.81], "speed": 30, "material": "rigid"},
+    {"name": "creature", "file": "creature.svg", "scale": 0.6, "spacing": 1.2, "particleRadius": 0.42, "particleMass": 0.04, "material": "rigid", "at": [-220.62, 112.0, 185.12], "towards": [-0.64, 0, -0.77], "speed": 20},
+    {"name": "still triangle 1", "shape": "triangle", "size": 50, "structure": "shape", "frozen": 1, "at": [249.42, 112.0, 144.0], "towards": [-0.5, 0, 0.87]},
+    {"name": "still triangle 2", "shape": "triangle", "size": 50, "structure": "shape", "frozen": 1, "at": [-98.5, 112.0, 270.63], "towards": [-0.94, 0, -0.34]},
+    {"name": "still triangle 3", "shape": "triangle", "size": 50, "structure": "shape", "frozen": 1, "at": [144.0, 112.0, -249.42], "towards": [0.87, 0, 0.5]}
+  ]
+}

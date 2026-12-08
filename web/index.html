@@ -20,7 +20,7 @@
   <div id="statusBar">
     <div id="status"><span id="statusFull" class="wide">loading…</span><span id="statusShort" class="narrow">loading…</span></div>
     <div class="right">
-      <span id="sceneToggle" class="toggle">Scene</span><span class="bar wide">|</span><a class="toggle wide" href="https://gerhard.page">Built by Gerhard</a>
+      <span id="levelsToggle" class="toggle" title="L">Levels</span><span class="bar">|</span><span id="toolboxToggle" class="toggle" title="T">Toolbox</span><span id="deleteBar" class="bar hidden">|</span><span id="deleteToggle" class="toggle hidden" title="Delete">Delete</span><span class="bar wide">|</span><a class="toggle wide" href="https://gerhard.page">Built by Gerhard</a>
     </div>
   </div>
 
@@ -33,18 +33,29 @@
     <div id="selectBox" class="hidden"></div>
   </div>
 
-  <div id="sceneWindow" class="appWindow">
-    <div class="appHeader"><span class="appTitle">Scene</span><button class="appClose" type="button">─</button></div>
+  <div id="levelsWindow" class="appWindow levels hidden">
+    <div class="appHeader"><span class="appTitle">Levels</span><button class="appClose" type="button">─</button></div>
     <div class="appBody">
-      <ul id="scenes"></ul>
-      <div class="row">
-        <button id="restart" class="btn">restart</button>
-        <button id="pause" class="btn" title="Space">pause</button>
+      <div class="section">Scenes</div>
+      <div id="scenes" class="cards"></div>
+      <div class="section">New map <span class="about">an empty surface, to fill</span></div>
+      <div id="surfaces" class="cards"></div>
+    </div>
+  </div>
+
+  <div id="toolbox" class="appWindow objects hidden">
+    <div class="appHeader"><span class="appTitle">Toolbox</span><button class="appClose" type="button">─</button></div>
+    <div class="appBody">
+      <div class="section">Shapes</div>
+      <div id="shapes" class="tools"></div>
+      <div class="choices">
+        <span>kind</span><span class="choice" data-row="kind"></span>
+        <span class="soft">stiffness</span><span class="choice soft" data-row="stiffness"></span>
+        <span class="soft">strength</span><span class="choice soft" data-row="strength"></span>
       </div>
-      <div class="row">
-        <button id="delete" class="btn hidden" title="Delete">delete</button>
-        <label>mesh <input type="checkbox" id="mesh" title="G"></label>
-      </div>
+      <div class="section">Models</div>
+      <div id="models" class="tools"></div>
+      <div id="toolHint" class="hint"></div>
     </div>
   </div>
 </div>

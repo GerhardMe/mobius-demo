@@ -14,6 +14,9 @@ namespace look
 {
 using mobius::Rgba;
 inline constexpr float FIELD_OF_VIEW = 0.6f, ORBIT_ROOM = 0.75f;
+// A surface as tall as it is wide (a sphere, a torus on edge) framed from
+// further (ORBIT_ROOM is a flat map's: its corners may leave the picture).
+inline constexpr float ORBIT_ROOM_ROUND = 1.15f;
 inline constexpr float DRAG_TURN = 0.01f, ZOOM_STEP = 1.15f, ZOOM_MIN = 0.5f, ZOOM_MAX = 400.0f;
 inline constexpr float DEFAULT_TURN = 0.0f, DEFAULT_TILT = 0.6f;
 inline constexpr Rgba BACKGROUND = {20, 20, 30, 255};
@@ -41,6 +44,12 @@ inline constexpr float OUTLINE_SHARE = 0.3f, OUTLINE_PIXELS = 2.0f;
 inline constexpr Rgba SELECTED_COLOUR = {255, 255, 255, 255};
 inline constexpr Rgba GRAB_COLOUR = {245, 245, 250, 255};
 inline constexpr float GRAB_PIXELS = 12.0f;
+// The toolbox: its tool's outline under the pointer (the page's accent),
+// and what static shapes (frozen into walls) are filled in where their
+// drawing gives no colour, raised STATIC_LIFT units over the surface.
+inline constexpr Rgba GHOST_COLOUR = {255, 214, 90, 255};
+inline constexpr Rgba STATIC_COLOUR = {150, 140, 125, 255};
+inline constexpr float STATIC_LIFT = 0.3f;
 // The colours of the textures drawings name (data-texture, a game's
 // skins: Displaced's player_skin, a brighter green than its own base colour,
 // which drawn at FILL_SHADE was all but black, and player_eye), and

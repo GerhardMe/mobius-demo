@@ -66,6 +66,11 @@ public:
     std::vector<int> selected;
     bool grabbing = false;
     glm::vec3 grabFrom{0.0f}, grabTo{0.0f};
+    // The toolbox's tool where it would go (its outlines on the surface;
+    // drawn as GHOST_COLOUR lines), and the scene's static shapes (frozen
+    // into walls: drawn filled as the laid objects are; null: none).
+    std::vector<std::vector<glm::vec3>> ghost;
+    const std::vector<mobius::Scene::Frozen> *frozen = nullptr;
 
 private:
     struct Vertex
@@ -96,6 +101,7 @@ private:
     std::vector<std::array<int, 2>> openEdges;
     glm::vec3 centre{0.0f}, shift{0.0f};
     float radius = 1.0f, zoom = 1.0f, turn = 0.0f, tilt = 0.6f;
+    float orbitRoom = 1.0f; // look.hpp's ORBIT_ROOM, or ORBIT_ROOM_ROUND (setSurface)
     bool framed = false; // the camera set once (setSurface)
     mobius::Camera3D cam;
     int sampling = 2;
@@ -113,6 +119,11 @@ private:
     void edgeTriangles(std::vector<Vertex> &out) const;
     // The grab's pull as triangles, for the camera now (none if not grabbing).
     void grabTriangles(std::vector<Vertex> &out) const;
+    // The static shapes' triangles as shape samples (their palette entries:
+    // frozenShapes, makeLook's), lit as the surface under each corner,
+    // appended to out (the mesh's solid part).
+    void frozenTriangles(const mobius::ParticleSpace &space, std::vector<mobius::BodyVertex> &out) const;
+    std::vector<std::vector<int>> frozenShapes; // per static shape, per triangle
     void uploadSurface();
     void ribbon(std::vector<Vertex> &out, glm::vec3 a, glm::vec3 b, mobius::Rgba colour, float pixels) const;
 };
