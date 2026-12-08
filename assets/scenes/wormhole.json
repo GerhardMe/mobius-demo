@@ -16,11 +16,11 @@
     { "file": "cow_shrine.svg", "place": [950, 690], "rotation": 0.0, "scale": 0.6 }
   ],
   "bodies": [
-    { "name": "crate", "file": "crate.svg", "spacing": 4,
+    { "name": "crate", "file": "crate.svg", "spacing": 4, "structure": "shape",
       "place": [330, 300], "rotation": 0.3, "material": "rigid" },
     { "name": "blob", "file": "blob.svg", "spacing": 4,
       "place": [270, 500], "material": "soft" },
-    { "name": "plank", "file": "plank.svg", "spacing": 4,
+    { "name": "plank", "file": "plank.svg", "spacing": 4, "structure": "shape",
       "place": [500, 560], "rotation": 0.8, "material": "rigid" },
     { "name": "at the crate", "shape": "lattice", "columns": 5, "rows": 5, "spacing": 4,
       "place": [270, 302], "rotation": 0.0, "speed": 30, "material": "rigid" },

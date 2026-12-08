@@ -5,11 +5,10 @@
 // while it starts or loads a scene, mobiusScene when a scene has loaded,
 // mobiusStatus once a second, mobiusSay with news, mobiusReady when it
 // runs, mobiusSelected when the selection changes, mobiusCounts when
-// bodies were deleted, mobiusSwitch and mobiusChosen while it chooses
-// where the physics steps; and is called: _demo_load, _demo_physics and
-// _demo_delete (they may wait for the GPU), _demo_toggle (pause, mesh),
-// the pointer's (_demo_camera, _demo_body_at, _demo_grab, _demo_aim,
-// _demo_let_go, _demo_select, _demo_box, _demo_clear).
+// bodies were deleted; and is called: _demo_load, _demo_toggle (pause,
+// mesh), _demo_delete, the pointer's (_demo_camera, _demo_body_at,
+// _demo_grab, _demo_aim, _demo_let_go, _demo_select, _demo_box,
+// _demo_clear).
 "use strict";
 
 const $ = id => document.getElementById(id);
@@ -25,8 +24,7 @@ const SCENES = [
     ["shapes", "rigid shapes: corners and edges, piled, pushed, over the hump"],
 ];
 
-const state = { scene: "", bodies: 0, particles: 0, surface: "", onGpu: true, noGpu: "", paused: false,
-                fps: 0, stepMs: 0, gpuMs: -1, said: "", picked: "" };
+const state = { scene: "", bodies: 0, particles: 0, surface: "", paused: false, fps: 0, stepMs: 0, said: "" };
 
 // ------------------ loading bar ------------------
 
@@ -53,14 +51,10 @@ function statusText() {
         short.push(state.scene);
     }
     if (state.fps) {
-        let speed = `${Math.round(state.fps)} fps, step ${state.stepMs.toFixed(2)} ms`;
-        if (state.onGpu && state.gpuMs >= 0) speed += ` (GPU ${state.gpuMs.toFixed(2)} ms)`;
-        parts.push(speed);
+        parts.push(`${Math.round(state.fps)} fps, step ${state.stepMs.toFixed(2)} ms`);
         short.push(`${Math.round(state.fps)} fps`);
     }
-    if (state.picked) parts.push(state.picked);
     if (state.paused) parts.push("paused"), short.push("paused");
-    if (state.noGpu) parts.push(`${state.noGpu}: CPU and WebGL2`);
     if (state.said) parts.push(state.said), short.push(state.said);
     return [parts.join(" | "), short.join(" | ")];
 }
@@ -69,23 +63,18 @@ function showStatus() {
     const [full, short] = statusText();
     $("statusFull").textContent = full;
     $("statusShort").textContent = short;
-    const physics = $("physicsToggle");
-    physics.textContent = "Physics: " + (state.onGpu ? "GPU" : "CPU");
-    physics.classList.toggle("off", !!state.noGpu);
-    physics.title = state.noGpu ? `GPU off: ${state.noGpu}` : "P";
     $("pause").textContent = state.paused ? "play" : "pause";
     $("pause").classList.toggle("on", state.paused);
     for (const li of $("scenes").children) li.classList.toggle("on", li.dataset.name === state.scene);
 }
 
-window.mobiusScene = (name, bodies, particles, surface, onGpu) => {
+window.mobiusScene = (name, bodies, particles, surface) => {
     loading(null);
-    Object.assign(state, { scene: name, bodies, particles, surface, onGpu: onGpu === 1, said: "",
-                           picked: choosing && !window.mobiusNoGpu ? "choosing" : "" });
+    Object.assign(state, { scene: name, bodies, particles, surface, said: "" });
     showStatus();
 };
-window.mobiusStatus = (onGpu, fps, stepMs, gpuMs, paused) => {
-    Object.assign(state, { onGpu: onGpu === 1, fps, stepMs, gpuMs, paused: paused === 1 });
+window.mobiusStatus = (fps, stepMs, paused) => {
+    Object.assign(state, { fps, stepMs, paused: paused === 1 });
     showStatus();
     console.log(statusText()[0]);
 };
@@ -99,61 +88,11 @@ window.mobiusSay = text => {
 
 const ready = () => window.mobiusReady === true;
 
-async function loadScene(name) {
+// A scene loaded (over the demo's next few frames: it says each stage).
+function loadScene(name) {
     if (!ready()) return;
     loading(`loading ${name}`);
-    const where = choosing ? -1 : state.onGpu ? 1 : 0;
-    if (!(await Module.ccall("demo_load", "number", ["string", "number"], [name, where], { async: true }))) loading(null);
-}
-
-// The physics switched to the GPU or the CPU (the other, by default); by
-// hand, or as the demo's choice asks (byHand false).
-async function switchPhysics(toGpu = !state.onGpu, byHand = true) {
-    if (!ready() || window.mobiusNoGpu) return;
-    try {
-        state.onGpu = (await Module._demo_physics(toGpu ? 1 : 0, byHand ? 1 : 0)) === 1;
-    } catch (e) {
-        console.warn("switching the physics: " + e);
-    }
-    showStatus();
-}
-
-// Switched by hand (the button, P): the choice is the user's from then on.
-async function togglePhysics() {
-    choosing = false;
-    state.picked = "";
-    await switchPhysics();
-}
-
-// The physics where it is fastest, chosen anew for each scene by the demo
-// (Mobius's PhysicsChoice: by its particles, then each measured where that
-// does not settle it, against the display's rate); the demo asks for the
-// switches (mobiusSwitch: frames never wait, demo_physics may) and says
-// what it chose (mobiusChosen). Off once the user switches by hand, or
-// chose in the address (?physics=), or without WebGPU.
-let choosing = !new URLSearchParams(location.search).has("physics");
-window.mobiusSwitch = toGpu => switchPhysics(toGpu === 1, false);
-window.mobiusChosen = (why, seconds) => {
-    state.picked = "auto: " + why;
-    console.log(`physics chosen in ${seconds.toFixed(1)} s (the display ${Math.round(window.mobiusRefresh || 60)} fps): ${why}`);
-    showStatus();
-};
-{
-    // The display's rate, while the demo downloads: the time between frames
-    // over a second and a half, its shorter fifth (the page is busy now and
-    // then, starting the demo: frames missed).
-    const gaps = [];
-    let last = 0;
-    const from = performance.now();
-    const count = now => {
-        if (last) gaps.push(now - last);
-        last = now;
-        if (now - from < 1500) return requestAnimationFrame(count);
-        gaps.sort((a, b) => a - b);
-        const gap = gaps[Math.floor(gaps.length / 5)] || 1000 / 60;
-        window.mobiusRefresh = Math.min(360, Math.max(30, 1000 / gap));
-    };
-    requestAnimationFrame(count);
+    Module.ccall("demo_load", null, ["string"], [name]);
 }
 
 function toggle(what) {
@@ -341,15 +280,11 @@ window.mobiusCounts = (bodies, particles) => {
 };
 
 // Deletes what is selected (or, with nothing selected, the body under the
-// mouse); it may wait for the GPU (the world fetched).
-async function deleteBodies(x = -1, y = -1) {
+// mouse).
+function deleteBodies(x = -1, y = -1) {
     if (!ready()) return;
     if (gesture.mode === "grab") endGesture();
-    try {
-        await Module._demo_delete(x, y);
-    } catch (e) {
-        console.warn("deleting: " + e);
-    }
+    Module._demo_delete(x, y);
 }
 
 // ------------------ wiring ------------------
@@ -364,7 +299,6 @@ for (const [name, about] of SCENES) {
 windowed($("sceneWindow"));
 if (window.innerWidth <= 768) $("sceneWindow").classList.add("hidden");
 $("sceneToggle").addEventListener("click", () => $("sceneWindow").classList.toggle("hidden"));
-$("physicsToggle").addEventListener("click", togglePhysics);
 $("restart").addEventListener("click", () => state.scene && loadScene(state.scene));
 $("pause").addEventListener("click", () => { state.paused = toggle(0) === 1; showStatus(); });
 $("delete").addEventListener("click", () => deleteBodies());
@@ -373,35 +307,10 @@ window.addEventListener("keydown", e => {
     if (e.target.closest("input")) return;
     if (e.code === "Delete" || e.code === "Backspace") { deleteBodies(hover.x, hover.y); e.preventDefault(); }
     else if (e.code === "Escape") call("demo_clear");
-    else if (e.code === "KeyP") togglePhysics();
     else if (e.code === "Space") { state.paused = toggle(0) === 1; showStatus(); e.preventDefault(); }
     else if (e.code === "KeyG") $("mesh").checked = toggle(1) === 1;
 });
-// (The demo says when it runs, and whether it found WebGPU.)
-const started = setInterval(() => {
-    if (!ready()) return;
-    clearInterval(started);
-    state.noGpu = window.mobiusNoGpu || "";
-    if (state.noGpu) state.onGpu = false;
-    showStatus();
-}, 100);
-state.onGpu = new URLSearchParams(location.search).get("physics") !== "cpu";
 showStatus();
-
-// ?flip=SECONDS: the physics switched after that long, and back after as
-// long again (a check of the switch both ways).
-const flip = Number(new URLSearchParams(location.search).get("flip"));
-if (flip > 0) {
-    const later = s => new Promise(r => setTimeout(r, s * 1000));
-    (async () => {
-        while (!ready()) await later(0.2);
-        for (let k = 0; k < 2; k++) {
-            await later(flip);
-            await togglePhysics();
-            console.log("switched: " + (state.onGpu ? "GPU" : "CPU"));
-        }
-    })();
-}
 
 // (Emscripten says how much of the data has come: "Downloading data...
 // (loaded/total)"; the code then starts, and says what it does itself.)
@@ -416,13 +325,8 @@ var Module = {
 };
 loading("downloading");
 
-// The demo, built with JSPI where the browser has it (it may then wait for
-// the GPU); else (Safari, every browser on iOS) the build that never waits:
-// the CPU and WebGL2. (?nojspi=1: that build anyway.)
 const demoScript = document.createElement("script");
-const jspi = typeof WebAssembly.Suspending === "function" && !new URLSearchParams(location.search).has("nojspi");
-demoScript.src = jspi ? "demo.js" : "demo-nojspi.js";
-window.mobiusJspi = jspi; // (the demo asks: whether it may wait)
+demoScript.src = "demo.js";
 document.body.appendChild(demoScript);
 
 // Live reload, on localhost only: the page reloads when a new build lands.

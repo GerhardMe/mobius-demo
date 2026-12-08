@@ -42,7 +42,6 @@ ul { list-style: none; }
 .toggle { cursor: pointer; user-select: none; }
 .toggle:hover { text-decoration: underline; }
 .toggle.on { color: var(--accent); }
-.toggle.off { color: var(--dim); cursor: default; text-decoration: none; }
 .bar { color: var(--bar-line); }
 
 /* ---------- canvas ---------- */

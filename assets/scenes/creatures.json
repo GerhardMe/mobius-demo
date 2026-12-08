@@ -11,7 +11,7 @@
       "place": [420, 230], "rotation": 0.0, "material": "rigid" },
     { "name": "small starfish", "file": "starfish.svg", "scale": 1.0, "spacing": 4, "particleRadius": 1.6,
       "place": [330, 560], "rotation": 0.6, "speed": 15, "material": "rigid" },
-    { "name": "crate", "file": "crate.svg", "spacing": 4,
+    { "name": "crate", "file": "crate.svg", "spacing": 4, "structure": "shape",
       "place": [560, 180], "rotation": 0.3, "material": "rigid" }
   ]
 }

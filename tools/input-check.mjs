@@ -5,12 +5,11 @@
 // printed (where the body went, how many are selected, how many bodies
 // there are) and pictured into OUTDIR:
 //
-//   node tools/input-check.mjs URL OUTDIR [--touch] [--no-webgpu] [--flip] [WxH]
+//   node tools/input-check.mjs URL OUTDIR [--touch] [WxH]
 //
-// URL: the page with its scene and physics (?scene=break&physics=cpu).
-// Chromium gets the real GPU through Vulkan unless --no-webgpu (the WebGL2
-// fallback; GPU=intel, the default, or nvidia: the card its whole GPU
-// process uses). --flip: the physics switched while a body is held. The page's
+// URL: the page with its scene (?scene=break). Chromium gets the real GPU
+// through Vulkan (ANGLE; GPU=intel, the default, or nvidia: the card its
+// whole GPU process uses). The page's
 // console and its errors are printed. Inside nix develop, the page served
 // (tools/serve.mjs).
 import { spawn } from 'node:child_process';
@@ -26,10 +25,8 @@ const [width, height] = size.split('x').map(Number);
 fs.mkdirSync(outDir, { recursive: true });
 const port = 9300 + Math.floor(Math.random() * 500);
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'input-check-'));
-const gpu = flags.includes('--no-webgpu') ? [] :
-    ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist'];
-// The whole GPU process on one card (GPU=intel, the default, or nvidia):
-// WebGPU on the eGPU with the compositor on the Intel draws nothing.
+const gpu = ['--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist'];
+// The whole GPU process on one card (GPU=intel, the default, or nvidia).
 const icd = '/run/opengl-driver/share/vulkan/icd.d/intel_icd.x86_64.json';
 const card = process.env.GPU || 'intel';
 const gpuEnv = card === 'nvidia'
@@ -70,16 +67,6 @@ await send('Runtime.enable');
 await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: touch });
 if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-// On the NVIDIA card (PRIME offload) a page's first requestAdapter returns
-// null ("Failed to initialize vulkan surface": the GPU process not ready),
-// so the page would fall back to WebGL2: an adapter asked for first, on the
-// page's own origin (a secure context), until one comes.
-if (gpu.length) {
-    await send('Page.navigate', { url: new URL('/version.txt', url).href });
-    await later(500);
-    await send('Runtime.evaluate', { awaitPromise: true, expression: `(async () => { for (let k = 0; k < 50; k++) {
-        if (navigator.gpu && await navigator.gpu.requestAdapter()) return; await new Promise(r => setTimeout(r, 100)); } })()` });
-}
 await send('Page.navigate', { url });
 for (let k = 0; k < 600 && !(await run('window.mobiusReady === true && !!state.scene')); k++) await later(100);
 await later(800);
@@ -88,20 +75,7 @@ await run(`document.getElementById('sceneWindow').classList.add('hidden')`);
 await run(`window.selectedNow = 0; { const f = window.mobiusSelected; window.mobiusSelected = n => { window.selectedNow = n; f(n); }; }`);
 const canvasTop = await run(`document.getElementById('canvas').getBoundingClientRect().top`);
 
-// On the NVIDIA card the page as composed lacks the WebGPU canvas (its
-// image is not composited, though drawn): the canvas's own picture laid over
-// it for the capture.
-const capture = async () => {
-    const over = card === 'nvidia' && gpu.length;
-    if (over) await send('Runtime.evaluate', { awaitPromise: true, expression: `new Promise(done => {
-        const c = document.getElementById('canvas'), r = c.getBoundingClientRect(), img = new Image();
-        img.id = 'shotCanvas'; img.onload = done; img.onerror = done;
-        img.style.cssText = \`position:fixed;left:\${r.left}px;top:\${r.top}px;width:\${r.width}px;height:\${r.height}px;pointer-events:none;z-index:0\`;
-        img.src = c.toDataURL('image/png'); c.after(img); })` });
-    const s = await send('Page.captureScreenshot', { format: 'png' });
-    if (over) await send('Runtime.evaluate', { expression: `document.getElementById('shotCanvas')?.remove()` });
-    return s;
-};
+const capture = () => send('Page.captureScreenshot', { format: 'png' });
 let shots = 0;
 const shot = async name => {
     const s = await capture();
@@ -111,7 +85,7 @@ const shot = async name => {
 };
 // Where a body is (canvas CSS pixels, its middle in level units) and the page's counts.
 const where = async body => run(`Module._demo_where(${body}), window.mobiusWhere`);
-const status = async () => run(`({ bodies: state.bodies, particles: state.particles, selected: window.selectedNow, onGpu: state.onGpu, paused: state.paused })`);
+const status = async () => run(`({ bodies: state.bodies, particles: state.particles, selected: window.selectedNow, paused: state.paused })`);
 const distance = (a, b) => Math.hypot(a.middle[0] - b.middle[0], a.middle[1] - b.middle[1], a.middle[2] - b.middle[2]);
 
 // Input, in canvas CSS pixels (the page's y less the status bar).
@@ -188,19 +162,7 @@ if (bodies.length < 2) { say('too few bodies on screen'); process.exit(1); }
 // 1. A body grabbed and dragged while paused (stepAlone moves it alone).
 await key('Space', ' ', 32);
 await later(300);
-await where(0); // (a read: the copy owed since the last step made)
-await later(300);
-// (On the GPU what is read is a copy a few frames old: read until two
-// reads apart agree, so what moved before the pause is not counted.)
 bodies = await visible();
-for (let tries = 0; tries < 20; tries++) {
-    await later(200);
-    const again = await visible();
-    const settled = again.length === bodies.length &&
-        again.every(o => { const p = bodies.find(q => q.body === o.body); return p && Math.abs(p.x - o.x) < 0.01 && Math.abs(p.y - o.y) < 0.01; });
-    bodies = again;
-    if (settled) break;
-}
 // (the nearest whole one: on the open ground, not in the throat)
 let b = [...bodies].filter(o => o.particles >= 20).sort((p, q) => q.y - p.y)[0] ?? bodies[0];
 await shot('paused-before');
@@ -222,22 +184,17 @@ for (const o of bodies.filter(o => o.body !== b.body && !together.includes(o.bod
     if (w.particles === o.particles) others.push(distance(o, w)); // (one that broke since is measured on what is left)
     else counts.push(`body ${o.body} ${o.particles} -> ${w.particles} particles`);
 }
-if (counts.length) say('  broke since (bookkeeping of breaks read a frame late):', counts.join(', '));
+if (counts.length) say('  broke since:', counts.join(', '));
 say(`  the others moved at most ${Math.max(...others).toFixed(3)} units (paused): ${others.map(d => d.toFixed(3)).join(' ')}`);
 await key('Space', ' ', 32);
 await later(300);
 
-// 2. Grabbed while running (with shift on a mouse: the whole body); the
-// physics switched while held (--flip).
+// 2. Grabbed while running (with shift on a mouse: the whole body).
 bodies = await visible();
 b = bodies[Math.min(1, bodies.length - 1)];
 before = await where(b.body);
 towards = [Math.max(80, b.x - 200), Math.min(height - canvasTop - 80, b.y + 80)];
 await drag([b.x, b.y], towards, { steps: 60, modifiers: touch ? 0 : SHIFT, held: async () => {
-    if (flags.includes('--flip')) {
-        say('  switching the physics while held:', await run('switchPhysics().then(() => state.onGpu)') ? 'GPU' : 'CPU');
-        for (let k = 0; k < 30; k++) { await (touch ? fingers('touchMove', [towards]) : mouse('mouseMoved', towards[0], towards[1], { modifiers: SHIFT })); await later(17); }
-    }
     await later(600);
     await shot('running-holding');
 } });
