@@ -23,8 +23,8 @@ make serve          # http://localhost:8000/ (reloads itself on each build)
 ```
 
 The status bar's **Levels** (L) opens the levels: a card for each scene,
-and a new, empty map on a surface (a plane, a sphere, a torus, a double
-the wormhole). It opens at first, unless the address
+and a new, empty map on a surface (a plane, a sphere, a torus, a Möbius
+strip, the wormhole). It opens at first, unless the address
 names a scene (`?scene=NAME`, `?scene=new:sphere`). **Toolbox** (T) puts
 things on the surface: shapes (a square, a circle, a triangle; rigid,
 dynamic of a stiffness and strength, or static: walls) and models (the
@@ -62,11 +62,12 @@ white. The creature (Displaced's, a rigid head and two eyes one shape,
 soft limbs) is selected, grabbed and deleted whole (grabbed whole, with
 shift, by its head), its limbs left to the physics.
 
-Three levels: **drift** (the default, on the wormhole: sheets drifting
+Four levels: **drift** (the default, on the wormhole: sheets drifting
 into each other round still blocks, the creature into the throat),
 **globe** (a sphere: bodies set off side by side to the north meet at the
-pole) and **ring** (a torus: bodies round its outside and through its
-hole).
+pole), **ring** (a torus: bodies round its outside and through its hole)
+and **strip** (a Möbius strip: bodies go round and come back on its other
+side, mirrored).
 
 The page must be served cross-origin isolated (the threads share memory):
 `tools/serve.mjs` sends the two headers.

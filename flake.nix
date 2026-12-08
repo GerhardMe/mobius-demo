@@ -35,9 +35,7 @@
             pkgs.gnumake
           ];
           inherit (shell)
-            GC_WASM
             PUGIXML_WASM
-            EIGEN_INCLUDE
             GLM_INCLUDE
             ;
           configurePhase = ''
@@ -71,9 +69,7 @@
           # Chromium to run the page headless (tools/shot.sh, the .mjs checks).
           packages = [ pkgs.chromium ];
           inherit (shell)
-            GC_WASM
             PUGIXML_WASM
-            EIGEN_INCLUDE
             GLM_INCLUDE
             ;
           shellHook = shell.shellHook + ''
