@@ -375,6 +375,8 @@ void View::draw(int w, int h, const ParticleWorld &world, const ParticleSpace &s
     grabTriangles(grab);
     meshBodies(world, space, makeLook(world, made), mesh);
     frozenTriangles(space, mesh);
+    if (debug)
+        frozenOutlines(space, edge);
     // (The bodies drawn solid: their shape samples, the mesh's last
     // triangles (alpha 128; or one not drawn: alpha 0, all its
     // corners at 0), drawn with the surface.)

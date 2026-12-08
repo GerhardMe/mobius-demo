@@ -343,13 +343,14 @@ BodyLook View::makeLook(const ParticleWorld &world, const Scene::Made &made)
         }
     }
     // The static shapes: per triangle a shape number, its drawn element's
-    // colour (a shrine's parts each theirs; one colour one number), or
-    // STATIC_COLOUR where it has no drawing.
+    // colour (a shrine's parts each theirs), or STATIC_COLOUR where it has
+    // no drawing; one colour one number across them all, so statics of a
+    // colour that overlap are one shape (filled as one, no outline between).
     frozenShapes.clear();
+    std::vector<std::pair<Rgba, int>> used;
     if (frozen)
         for (const Scene::Frozen &f : *frozen)
         {
-            std::vector<std::pair<Rgba, int>> used;
             frozenShapes.emplace_back();
             for (size_t t = 0; t < f.triangles.size(); t++)
             {
@@ -470,8 +471,10 @@ void View::grabTriangles(std::vector<Vertex> &out) const
 
 // ---------------------------------------------------------------------------
 // frozenTriangles — see the header: each corner raised STATIC_LIFT (and a
-// hair more with distance) towards the eye, lit by the surface's smooth
-// normal there (as meshBodies lights the bodies).
+// hair more with distance) towards the eye, each static STATIC_STEP more
+// than the one put before it (two overlapping in different colours fought
+// for the same depth, flickering: the later now lies over), lit by the
+// surface's smooth normal there (as meshBodies lights the bodies).
 // ---------------------------------------------------------------------------
 void View::frozenTriangles(const ParticleSpace &space, std::vector<BodyVertex> &out) const
 {
@@ -485,10 +488,41 @@ void View::frozenTriangles(const ParticleSpace &space, std::vector<BodyVertex> &
                 const float distance = glm::length(toEye);
                 const float light = SURFACE_AMBIENT + (1.0f - SURFACE_AMBIENT) *
                                                           std::fabs(glm::dot(space.smoothNormal(q), toEye / distance));
-                const glm::vec3 raised = p + toEye * ((STATIC_LIFT + LIFT * distance) / distance);
+                const float lift = STATIC_LIFT + STATIC_STEP * static_cast<float>(k);
+                const glm::vec3 raised = p + toEye * ((lift + LIFT * distance) / distance);
                 const int shape = frozenShapes[k][n];
                 out.push_back({raised.x, raised.y, raised.z,
                                {static_cast<uint8_t>(shape & 255), static_cast<uint8_t>(shape >> 8),
                                 static_cast<uint8_t>(std::clamp(light, 0.0f, 1.0f) * 255.0f + 0.5f), 128}});
             }
+}
+
+// ---------------------------------------------------------------------------
+// frozenOutlines — see the header: each static's outline loops as ribbons
+// LINE_NORMAL wide, in its first triangle's colour made bright (the
+// outline's shade), raised over every static's fill (frozenTriangles').
+// ---------------------------------------------------------------------------
+void View::frozenOutlines(const ParticleSpace &space, std::vector<Vertex> &out) const
+{
+    if (!frozen)
+        return;
+    for (size_t k = 0; k < frozen->size() && k < frozenShapes.size(); k++)
+    {
+        Rgba c = STATIC_COLOUR;
+        if (!frozenShapes[k].empty())
+        {
+            const float *f = &fillData[4 * frozenShapes[k][0]];
+            auto bright = [](float v) { return static_cast<uint8_t>(std::min(255.0f, v * OUTLINE_SHADE * 255.0f)); };
+            c = {bright(f[0]), bright(f[1]), bright(f[2]), 255};
+        }
+        const float lift = STATIC_LIFT + STATIC_STEP * static_cast<float>(frozen->size());
+        auto raised = [&](SpacePoint q) {
+            const glm::vec3 p = space.position(q), toEye = cam.eye - p;
+            const float distance = glm::length(toEye);
+            return p + toEye * ((lift + LIFT * distance) / distance);
+        };
+        for (const std::vector<SpacePoint> &loop : (*frozen)[k].outline)
+            for (size_t i = 0; i < loop.size(); i++)
+                ribbon(out, raised(loop[i]), raised(loop[(i + 1) % loop.size()]), c, LINE_NORMAL);
+    }
 }

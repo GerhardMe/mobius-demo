@@ -49,7 +49,7 @@ inline constexpr float GRAB_PIXELS = 12.0f;
 // drawing gives no colour, raised STATIC_LIFT units over the surface.
 inline constexpr Rgba GHOST_COLOUR = {255, 214, 90, 255};
 inline constexpr Rgba STATIC_COLOUR = {150, 140, 125, 255};
-inline constexpr float STATIC_LIFT = 0.3f;
+inline constexpr float STATIC_LIFT = 0.3f, STATIC_STEP = 0.05f; // (each static a step over the one before)
 // The colours of the textures drawings name (data-texture, a game's
 // skins: Displaced's player_skin, a brighter green than its own base colour,
 // which drawn at FILL_SHADE was all but black, and player_eye), and
