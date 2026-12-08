@@ -3,6 +3,7 @@
 #   make                  the site in build/site/ (demo.js, .wasm, .data, index.html)
 #   make serve            the site on http://localhost:8000/ (reloads itself on each build)
 #   make MOBIUS=../mobius the same against a Mobius checkout beside this one
+#   make previews         the levels' pictures anew (web/previews/: tools/previews.sh)
 #   make cache            the scenes' objects laid out anew into cache/ (natively:
 #                         $(MOBIUS)/mobius-check, built in that checkout's nix develop)
 #
@@ -18,7 +19,7 @@ INCLUDES := -I$(MOBIUS)/src -I$(GC_WASM)/include -I$(PUGIXML_WASM)/include -I$(E
 # Its memory capped at 1 GB (iOS will not reserve the default 2 GB of
 # shared memory).
 LINK := -O2 -pthread -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=4MB -sMAXIMUM_MEMORY=1GB \
-	-sEXPORTED_FUNCTIONS=_main,_demo_load,_demo_toggle,_demo_camera,_demo_body_at,_demo_grab,_demo_aim,_demo_let_go,_demo_select,_demo_box,_demo_clear,_demo_delete,_demo_where,_demo_together -sEXPORTED_RUNTIME_METHODS=ccall,FS -sENVIRONMENT=web,worker -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -L$(GC_WASM)/lib -L$(PUGIXML_WASM)/lib -lgeometry-central -lpugixml
+	-sEXPORTED_FUNCTIONS=_main,_demo_load,_demo_toggle,_demo_camera,_demo_body_at,_demo_grab,_demo_aim,_demo_let_go,_demo_select,_demo_box,_demo_clear,_demo_delete,_demo_where,_demo_together,_demo_tool,_demo_ghost,_demo_place,_demo_stretch -sEXPORTED_RUNTIME_METHODS=ccall,FS -sENVIRONMENT=web,worker -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -L$(GC_WASM)/lib -L$(PUGIXML_WASM)/lib -lgeometry-central -lpugixml
 SRCS := $(wildcard src/*.cpp)
 OBJS := $(SRCS:src/%.cpp=build/obj/%.o)
 LIB := $(MOBIUS)/libmobius-wasm.a
@@ -27,11 +28,14 @@ LIB := $(MOBIUS)/libmobius-wasm.a
 SCENES := $(wildcard assets/scenes/*.json)
 ASSETS := $(shell find assets -type f) $(wildcard cache/*.laid)
 
-.PHONY: all serve clean mobius cache
+.PHONY: all serve clean mobius cache previews
 
-WEB := $(wildcard web/*)
+WEB := $(wildcard web/*.*) $(wildcard web/previews/*.png)
 
-all: $(SITE)/demo.js $(WEB:web/%=$(SITE)/%)
+# The drawings, served as the toolbox's icons.
+ICONS := $(wildcard assets/objects/*.svg)
+
+all: $(SITE)/demo.js $(WEB:web/%=$(SITE)/%) $(ICONS:assets/%=$(SITE)/%)
 
 mobius:
 	$(MAKE) -s -C $(MOBIUS) libmobius-wasm.a
@@ -48,8 +52,12 @@ $(SITE)/demo.js: $(OBJS) $(LIB) $(ASSETS) Makefile
 		--preload-file assets@/assets --preload-file cache@/.cache
 	date +%s%N > $(SITE)/version.txt
 
+$(SITE)/objects/%: assets/objects/%
+	@mkdir -p $(dir $@)
+	cp $< $@
+
 $(SITE)/%: web/%
-	@mkdir -p $(SITE)
+	@mkdir -p $(dir $@)
 	cp $< $@
 	date +%s%N > $(SITE)/version.txt
 
@@ -59,6 +67,9 @@ cache:
 	@mkdir -p cache .cache
 	for s in $(SCENES); do $(MOBIUS)/mobius-check $$s /dev/null > /dev/null || exit 1; done
 	cp .cache/*.laid cache/
+
+previews: all
+	tools/previews.sh
 
 serve: all
 	node tools/serve.mjs $(SITE) 8000

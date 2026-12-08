@@ -55,6 +55,16 @@ struct Demo
     // bodies selected (ids).
     Grab grab;
     std::vector<int> selected;
+    // The toolbox's tool (demo_tool): what a click puts on the surface, and
+    // its outlines laid out in its frame (for the ghost under the pointer);
+    // none while shape and file are empty.
+    struct Tool
+    {
+        std::string shape, file, stiffness = "rigid", strength = "strong", structure = "shape";
+        bool still = false; // static: walls, not a body
+        float size = 24.0f, rotation = 0.0f, across = 6.0f; // across: particles across it
+        std::vector<std::vector<Vec2>> outlines;
+    } tool;
     // Where on a shape the pointer last found it (demo_body_at: its offset
     // in the shape's frame), and where on the one held (grabOffset).
     Vec2 pickedOffset = {0.0f, 0.0f}, grabOffset = {0.0f, 0.0f};
@@ -262,7 +272,8 @@ float pixels(float css) { return css * static_cast<float>(emscripten_get_device_
 bool pointable() { return demo.world && demo.loadName.empty(); }
 
 // ---------------------------------------------------------------------------
-// stepLoading — a stage of loading demo.loadName (assets/scenes/NAME.json),
+// stepLoading — a stage of loading demo.loadName (assets/scenes/NAME.json;
+// new:SURFACE: an empty map on assets/surfaces/SURFACE.obj, Scene::loadNew),
 // a frame each, the page's loading bar saying the next before it is
 // painted: the scene read (its file, surface and laid objects); then its
 // world, the bodies placed, the view on its surface, the page told what it
@@ -280,8 +291,11 @@ void stepLoading()
     if (demo.loadStage == 1)
     {
         demo.loadScene = std::make_unique<Scene>();
-        const std::string path = "assets/scenes/" + name + ".json";
-        if (!demo.loadScene->load(path, "assets/surfaces"))
+        // (new:SURFACE: an empty map on assets/surfaces/SURFACE.obj.)
+        const bool fresh = name.rfind("new:", 0) == 0;
+        const std::string path = fresh ? "assets/surfaces/" + name.substr(4) + ".obj" : "assets/scenes/" + name + ".json";
+        if (fresh ? !demo.loadScene->loadNew(name.substr(4) + ".obj", "new-" + name.substr(4), "assets/surfaces")
+                  : !demo.loadScene->load(path, "assets/surfaces"))
         {
             demo.loadScene.reset();
             demo.loadName.clear();
@@ -296,7 +310,12 @@ void stepLoading()
     demo.grab.forget();
     demo.selected.clear();
     selectionChanged();
+    demo.view.frozen = nullptr;
     demo.world.reset();
+    // Another surface: the camera framed on it afresh (the same: kept where
+    // the user put it).
+    if (demo.scene && demo.scene->surfaceFile != demo.loadScene->surfaceFile)
+        demo.view.reset();
     demo.scene = std::move(demo.loadScene);
     demo.name = name;
     demo.loadName.clear();
@@ -304,6 +323,8 @@ void stepLoading()
     demo.world->pool = demo.pool.get();
     demo.made = demo.scene->populate(*demo.world);
     demo.view.setSurface(demo.scene->surface, demo.scene->laid);
+    demo.view.frozen = &demo.scene->frozen;
+    demo.view.ghost.clear();
     if (!demo.loadedOnce)
         shotCamera();
     demo.loadedOnce = true;
@@ -553,6 +574,158 @@ extern "C" EMSCRIPTEN_KEEPALIVE int demo_delete(float x, float y)
 }
 
 // ---------------------------------------------------------------------------
+// The toolbox: a tool's spec at a place of the surface (an outline shape by
+// Scene::dropSpec; a drawing as one, its file scaled to `size` across and
+// centred there, a jointed one by its own origin, its particles sized to
+// its scale), false if the drawing cannot be read. Static: rigid,
+// unbreakable, a shape (frozen into walls in its exact outline).
+// ---------------------------------------------------------------------------
+bool toolSpec(const Surface::Place &at, Scene::BodySpec &spec)
+{
+    const Demo::Tool &t = demo.tool;
+    ParticleMaterial m = t.still ? Scene::dropMaterial("rigid", "unbreakable", "shape")
+                                 : Scene::dropMaterial(t.stiffness, t.strength, t.structure);
+    const Scene &scene = *demo.scene;
+    if (!t.shape.empty())
+    {
+        if (!scene.dropSpec(t.shape, at, t.rotation, t.size, 0.0f, m, spec))
+            return false;
+        // (Its particles `across` across it.)
+        spec.spacing = std::clamp(t.size / t.across, 0.6f, 4.0f);
+        spec.material.radius = 0.5f * spec.spacing;
+        return true;
+    }
+    scene.dropSpec("square", at, t.rotation, t.size, 0.0f, m, spec);
+    spec.shape = "lattice";
+    spec.name = spec.file = t.file;
+    // Its size: the drawing's widest side at scale 1, then scaled to size.
+    spec.scale = 1.0f;
+    spec.rotation = 0.0f;
+    if (!scene.loadDrawing(spec))
+        return false;
+    Vec2 lo = {1e30f, 1e30f}, hi = {-1e30f, -1e30f};
+    for (const SvgShape::Outline &o : spec.svg.outlines)
+        for (const Vec2 q : o.points)
+        {
+            lo = {std::min(lo.x, q.x), std::min(lo.y, q.y)};
+            hi = {std::max(hi.x, q.x), std::max(hi.y, q.y)};
+        }
+    spec.scale = t.size / std::max(1e-3f, std::max(hi.x - lo.x, hi.y - lo.y));
+    spec.rotation = t.rotation;
+    spec.centred = !spec.svg.jointed();
+    if (!scene.loadDrawing(spec))
+        return false;
+    // Its particles `across` across it (a jointed body's as creatures.json
+    // has the creature: its scale's), their mass as their area (1 at the
+    // spacing of 4).
+    spec.spacing = spec.svg.jointed() ? 2.0f * spec.scale : std::clamp(t.size / t.across, 0.6f, 4.0f);
+    spec.material.radius = spec.svg.jointed() ? 0.7f * spec.scale : 0.5f * spec.spacing;
+    spec.material.mass = std::min(1.0f, spec.spacing * spec.spacing / 16.0f);
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// demo_tool — the toolbox's tool, as the page sets it: an outline shape
+// ("square", "circle", "triangle") or a drawing (file, in assets/objects;
+// shape empty), static (walls) or a body of the material named, size units
+// across, turned rotation (radians), its particles `across` across it;
+// shape and file empty: none. Its outlines worked out for the ghost.
+// ---------------------------------------------------------------------------
+extern "C" EMSCRIPTEN_KEEPALIVE void demo_tool(const char *shape, const char *file, int still, const char *stiffness,
+                                               const char *strength, const char *structure, float size, float rotation,
+                                               float across)
+{
+    Demo::Tool &t = demo.tool;
+    t = {shape, file, stiffness, strength, structure, still != 0, size, rotation, std::max(1.0f, across), {}};
+    demo.view.ghost.clear();
+    Scene::BodySpec spec;
+    if (demo.scene && (!t.shape.empty() || !t.file.empty()) && toolSpec({0, 1.0f / 3, 1.0f / 3, 1.0f / 3}, spec))
+        t.outlines = spec.outlines();
+}
+
+extern "C" void demo_ghost(float x, float y);
+
+// Where the tool's spec goes for a point of the canvas (CSS pixels); false
+// if off the surface or no tool.
+static bool toolAt(float x, float y, Surface::Place &at)
+{
+    float depth = 0.0f;
+    return pointable() && !demo.tool.outlines.empty() &&
+           demo.view.pick(demo.scene->surface, pixels(x), pixels(y), at, depth);
+}
+
+// ---------------------------------------------------------------------------
+// demo_ghost — the tool's outline at a point of the canvas (CSS pixels;
+// x < 0: none), laid on the surface as it would be put there.
+// ---------------------------------------------------------------------------
+extern "C" EMSCRIPTEN_KEEPALIVE void demo_ghost(float x, float y)
+{
+    demo.view.ghost.clear();
+    Surface::Place at;
+    if (x < 0.0f || !toolAt(x, y, at))
+        return;
+    const Surface &surface = demo.scene->surface;
+    glm::vec3 fx, fy;
+    surface.frame(at, fx, fy);
+    const SpacePoint start = {at.triangle, surface.chartPoint(at)};
+    const Vec2 ax = demo.scene->chartWay(at.triangle, fx), ay = demo.scene->chartWay(at.triangle, fy);
+    for (const std::vector<Vec2> &loop : demo.tool.outlines)
+    {
+        demo.view.ghost.emplace_back();
+        for (const Vec2 p : loop)
+            demo.view.ghost.back().push_back(demo.scene->space->position(demo.scene->space->move(start, ax * p.x + ay * p.y)));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// demo_stretch — the tool sized and turned by a drag on the surface (CSS
+// pixels): from (x0, y0), where its middle goes, to (x1, y1) on its
+// outline: twice the way between them across (4 units at least), turned
+// as that way lies in the surface's frame at the middle; its ghost shown
+// there. Returns its size (0: off the surface, or no tool).
+// ---------------------------------------------------------------------------
+extern "C" EMSCRIPTEN_KEEPALIVE float demo_stretch(float x0, float y0, float x1, float y1)
+{
+    Surface::Place a, b;
+    float depth = 0.0f;
+    if (!toolAt(x0, y0, a) || !demo.view.pick(demo.scene->surface, pixels(x1), pixels(y1), b, depth))
+        return 0.0f;
+    const Surface &surface = demo.scene->surface;
+    const glm::vec3 d = surface.position(b) - surface.position(a);
+    glm::vec3 fx, fy;
+    surface.frame(a, fx, fy);
+    Demo::Tool t = demo.tool;
+    t.size = std::max(4.0f, 2.0f * glm::length(d));
+    t.rotation = std::atan2(glm::dot(d, fy), glm::dot(d, fx));
+    demo_tool(t.shape.c_str(), t.file.c_str(), t.still, t.stiffness.c_str(), t.strength.c_str(), t.structure.c_str(),
+              t.size, t.rotation, t.across);
+    demo_ghost(x0, y0);
+    return t.size;
+}
+
+// ---------------------------------------------------------------------------
+// demo_place — the tool put at a point of the canvas (CSS pixels): a body,
+// still, or static walls (Scene::freeze); the page told the counts anew.
+// Returns 1 if it was put.
+// ---------------------------------------------------------------------------
+extern "C" EMSCRIPTEN_KEEPALIVE int demo_place(float x, float y)
+{
+    Surface::Place at;
+    Scene::BodySpec spec;
+    if (!toolAt(x, y, at) || !toolSpec(at, spec))
+        return 0;
+    auto shared = std::make_shared<const Scene::BodySpec>(spec);
+    if (demo.tool.still)
+        demo.scene->freeze(shared);
+    else
+        demo.scene->addTo(*demo.world, shared, demo.made);
+    int bodies = 0, particles = 0;
+    count(bodies, particles);
+    EM_ASM({ if (window.mobiusCounts) window.mobiusCounts($0, $1); }, bodies, particles);
+    return 1;
+}
+
+// ---------------------------------------------------------------------------
 // demo_where — for the checks (tools/input-check.mjs): where a body (by id)
 // is, as the page's window.mobiusWhere: its particle nearest its middle on
 // the canvas (CSS pixels; -1 if behind the camera), its middle in level
@@ -641,7 +814,7 @@ int main()
         say("The view could not start here");
         return 1;
     }
-    startLoading(param("scene", "break"));
+    startLoading(param("scene", "drift"));
     emscripten_request_animation_frame_loop(frame, nullptr);
     EM_ASM({ window.mobiusReady = true; });
     return 0;

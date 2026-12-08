@@ -7,7 +7,7 @@
 //
 //   node tools/input-check.mjs URL OUTDIR [--touch] [WxH]
 //
-// URL: the page with its scene (?scene=break). Chromium gets the real GPU
+// URL: the page with its scene (?scene=drift). Chromium gets the real GPU
 // through Vulkan (ANGLE; GPU=intel, the default, or nvidia: the card its
 // whole GPU process uses). The page's
 // console and its errors are printed. Inside nix develop, the page served
@@ -70,7 +70,7 @@ if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, max
 await send('Page.navigate', { url });
 for (let k = 0; k < 600 && !(await run('window.mobiusReady === true && !!state.scene')); k++) await later(100);
 await later(800);
-await run(`document.getElementById('sceneWindow').classList.add('hidden')`);
+await run(`document.getElementById('levelsWindow').classList.add('hidden')`);
 // The selection's count as the demo tells it.
 await run(`window.selectedNow = 0; { const f = window.mobiusSelected; window.mobiusSelected = n => { window.selectedNow = n; f(n); }; }`);
 const canvasTop = await run(`document.getElementById('canvas').getBoundingClientRect().top`);
@@ -207,7 +207,7 @@ await key('Space', ' ', 32); // (paused, so they stay put for the pictures)
 await later(400);
 bodies = await visible();
 await click([bodies[0].x, bodies[0].y]);
-say(`click on body ${bodies[0].body}: ${(await status()).selected} selected; delete button ${await run(`document.getElementById('delete').classList.contains('hidden') ? 'hidden' : 'shown'`)}`);
+say(`click on body ${bodies[0].body}: ${(await status()).selected} selected; delete button ${await run(`document.getElementById('deleteToggle').classList.contains('hidden') ? 'hidden' : 'shown'`)}`);
 await shot('selected');
 if (!touch) {
     await click([bodies[1].x, bodies[1].y], SHIFT);
@@ -229,9 +229,9 @@ const boxed = (await status()).selected;
 say(`box ${a.map(Math.round)} to ${c.map(Math.round)}: ${boxed} selected`);
 await shot('boxed');
 
-// 5. Deleted (Delete; on touch the Scene window's button).
+// 5. Deleted (Delete; on touch the status bar's Delete).
 let s0 = await status();
-if (touch) await run(`document.getElementById('sceneWindow').classList.remove('hidden'), document.getElementById('delete').click()`);
+if (touch) await run(`document.getElementById('deleteToggle').click()`);
 else await key('Delete', 'Delete', 46);
 for (let k = 0; k < 50 && (await status()).bodies === s0.bodies; k++) await later(100);
 let s1 = await status();
@@ -282,8 +282,8 @@ if (touch) {
 bodies = await visible();
 if (bodies.length) await click([bodies[0].x, bodies[0].y]);
 const selectedBefore = (await status()).selected;
-await run(`loadScene('hump')`);
-for (let k = 0; k < 100 && (await run('state.scene')) !== 'hump'; k++) await later(100);
+await run(`loadScene('globe')`);
+for (let k = 0; k < 100 && (await run('state.scene')) !== 'globe'; k++) await later(100);
 await later(1000);
 say(`scene loaded with ${selectedBefore} selected: ${(await status()).selected} selected after; ${JSON.stringify(await status())}`);
 bodies = await visible();

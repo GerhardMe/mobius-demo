@@ -107,18 +107,50 @@ ul { list-style: none; }
 .row { display: flex; justify-content: flex-end; align-items: center; gap: 1em; margin-top: 0.6em; }
 label { display: flex; align-items: center; gap: 0.6em; cursor: pointer; }
 
-#scenes li {
-    padding: 0.25em 0.5em;
-    margin: 0 -0.5em;
-    border-radius: 2px;
-    cursor: pointer;
-    display: flex;
-    justify-content: space-between;
-    gap: 1.5em;
+/* The levels: a window in the middle, cards in a grid (a picture, the
+   name, a line), the one running in the accent. */
+.appWindow.levels {
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(760px, calc(100vw - 2 * var(--margin)));
+    max-height: calc(100vh - 2.4em - 2 * var(--margin));
+    overflow-y: auto;
+    overflow-x: hidden;
 }
-#scenes li:hover { background: rgba(255, 214, 90, 0.1); }
-#scenes li.on { color: var(--accent); }
-#scenes li .about { color: var(--dim); }
+.section { margin: 1em 0 0.6em; color: var(--dim); text-transform: uppercase; letter-spacing: 0.06em; font-size: 11px; }
+.section .about { text-transform: none; letter-spacing: 0; margin-left: 0.6em; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.card { cursor: pointer; border: 1px solid var(--bar-line); border-radius: 2px; overflow: hidden; background: rgba(20, 20, 30, 0.6); }
+.card:hover { border-color: var(--accent); }
+.card.on { border-color: var(--accent); }
+.card.on .name { color: var(--accent); }
+.card img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #14141e; }
+.card .name { padding: 0.4em 0.6em 0; font-weight: 700; }
+.card .about { padding: 0 0.6em 0.5em; color: var(--dim); font-size: 11px; }
+
+/* The toolbox: a grid of tiles (an icon, the name), the one picked in the
+   accent; under it its choices, each row a set of words, the chosen one
+   in the accent. */
+.appWindow.objects { top: auto; bottom: var(--margin); width: 300px; max-height: calc(100vh - 2.4em - 2 * var(--margin)); overflow-y: auto; overflow-x: hidden; }
+.tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tool { touch-action: none; }
+.toggle.hidden, .bar.hidden { display: none; }
+.tool { cursor: pointer; border: 1px solid var(--bar-line); border-radius: 2px; padding: 4px 2px 2px; text-align: center; font-size: 10px; color: var(--dim); }
+.tool:hover { border-color: var(--accent); }
+.tool.on { border-color: var(--accent); color: var(--accent); }
+.tool img, .tool svg { display: block; width: 32px; height: 32px; margin: 0 auto 2px; object-fit: contain; }
+.choices { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin-top: 8px; align-items: center; }
+.objects .section:first-child { margin-top: 0; }
+.choices > span:nth-child(odd) { color: var(--dim); }
+.choice { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.choice span { cursor: pointer; }
+.choice span:hover { text-decoration: underline; }
+.choice span.on { color: var(--accent); }
+.choices .hidden { display: none; }
+.size { display: flex; align-items: center; gap: 8px; }
+.size input { appearance: auto; flex: 1; accent-color: var(--accent); }
+.dim, .hint { color: var(--dim); }
+.hint { margin-top: 8px; font-size: 11px; }
 
 .btn { border: 1px solid; border-radius: 3px; padding: 2px 6px; cursor: pointer; }
 .btn:hover { color: var(--accent); }
@@ -148,5 +180,16 @@ label { display: flex; align-items: center; gap: 0.6em; cursor: pointer; }
     .right .toggle { display: flex; align-items: center; padding: 0 10px; }
     .right .bar { display: flex; align-items: center; }
     .right .wide { display: none; }
+    .right .toggle.hidden, .right .bar.hidden { display: none; }
     .appWindow { left: 8px; right: 8px; }
+    .appWindow.levels { left: 8px; right: 8px; width: auto; transform: none; }
+    /* The toolbox a sheet along the bottom, its tiles six across, its
+       choices spaced for a finger. */
+    .appWindow.objects { width: auto; left: 0; right: 0; bottom: 0; border-left: none; border-right: none; max-height: 48vh; }
+    .tools { grid-template-columns: repeat(6, 1fr); }
+    .tool { font-size: 9px; }
+    .tool img, .tool svg { width: 28px; height: 28px; }
+    .choice { gap: 4px 14px; }
+    .choice span { padding: 3px 0; }
+    .cards { grid-template-columns: repeat(2, 1fr); }
 }

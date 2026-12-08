@@ -1,5 +1,5 @@
 {
-  "surface": "hump.obj",
+  "surface": "wormhole.obj",
   "scale": 1.0,
   "duration": 24,
   "moments": [0, 6, 12, 18, 24],
@@ -9,6 +9,23 @@
     { "name": "grazing sheet", "shape": "lattice", "columns": 24, "rows": 12, "spacing": 4,
       "at": [290, 64.918325, 240], "towards": [0, 0, 1], "speed": 12, "material": "rigid" },
     { "name": "brittle sheet", "shape": "lattice", "columns": 24, "rows": 12, "spacing": 4,
-      "at": [710, 64.918325, 400], "towards": [-1, 0, 0], "speed": 12, "material": "rigid", "strength": "brittle" }
+      "at": [710, 64.918325, 400], "towards": [-1, 0, 0], "speed": 12, "material": "rigid", "strength": "brittle" },
+    { "name": "creature", "file": "creature.svg", "scale": 0.6, "spacing": 1.2, "particleRadius": 0.42, "particleMass": 0.04,
+      "at": [440, 64.918325, 430], "towards": [1, 0, 0], "speed": 14, "material": "rigid" },
+
+    { "name": "pyramid", "shape": "triangle", "size": 90, "structure": "shape", "frozen": 1,
+      "at": [700, 64.918325, 170], "towards": [0, 0, 1] },
+    { "name": "block", "shape": "square", "size": 70, "structure": "shape", "frozen": 1,
+      "at": [700, 64.918325, 640], "towards": [1, 0, 1] },
+    { "name": "wedge", "shape": "triangle", "size": 60, "structure": "shape", "frozen": 1,
+      "at": [345, 64.918325, 480], "towards": [1, 0, 0] },
+    { "name": "box by the throat", "shape": "square", "size": 50, "structure": "shape", "frozen": 1,
+      "at": [560, 64.918325, 250], "towards": [1, 0, 0.4] },
+    { "name": "spike by the throat", "shape": "triangle", "size": 60, "structure": "shape", "frozen": 1,
+      "at": [560, 64.918325, 560], "towards": [0, 0, -1] },
+    { "name": "corner block", "shape": "square", "size": 60, "structure": "shape", "frozen": 1,
+      "at": [110, 64.918325, 120], "towards": [1, 0, 0.3] },
+    { "name": "far triangle", "shape": "triangle", "size": 80, "structure": "shape", "frozen": 1,
+      "at": [100, 64.918325, 700], "towards": [1, 0, -0.5] }
   ]
 }

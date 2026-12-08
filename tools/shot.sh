@@ -11,7 +11,7 @@
 # uses; SOFTWARE=1: none, SwiftShader.)
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-out=$1 scene=${2:-break} seconds=${3:-0} turn=${4:-0} tilt=${5:-0.6} debug=${6:-0} size=${7:-960x600} close=${8:-0}
+out=$1 scene=${2:-drift} seconds=${3:-0} turn=${4:-0} tilt=${5:-0.6} debug=${6:-0} size=${7:-960x600} close=${8:-0}
 port=${PORT:-8001}
 data=$(mktemp)
 profile=$(mktemp -d)

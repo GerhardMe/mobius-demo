@@ -93,6 +93,7 @@ void View::setSurface(const Surface &surface, const LaidShapes &laid)
         high = glm::max(high, p);
     }
     centre = 0.5f * (low + high);
+    orbitRoom = high.y - low.y > 0.5f * std::max(high.x - low.x, high.z - low.z) ? ORBIT_ROOM_ROUND : ORBIT_ROOM;
     radius = 1e-3f;
     for (const glm::vec3 &p : positions)
         radius = std::max(radius, glm::length(p - centre));
@@ -153,7 +154,7 @@ Camera3D View::makeCamera(int w, int h) const
     c.centreX = 0.5f * static_cast<float>(w);
     c.centreY = 0.5f * static_cast<float>(h);
     const glm::vec3 up = {0.0f, 1.0f, 0.0f}, ahead = {0.0f, 0.0f, -1.0f};
-    const float distance = ORBIT_ROOM * radius / std::sin(0.5f * FIELD_OF_VIEW) / zoom;
+    const float distance = orbitRoom * radius / std::sin(0.5f * FIELD_OF_VIEW) / zoom;
     const glm::vec3 facing = ahead * std::cos(turn) + glm::cross(up, ahead) * std::sin(turn);
     const float cs = std::cos(tilt), sn = std::sin(tilt);
     c.back = facing * -cs + up * sn;
@@ -172,7 +173,7 @@ void View::orbit(float dx, float dy)
 
 void View::pan(float dx, float dy)
 {
-    const float distance = ORBIT_ROOM * radius / std::sin(0.5f * FIELD_OF_VIEW) / zoom;
+    const float distance = orbitRoom * radius / std::sin(0.5f * FIELD_OF_VIEW) / zoom;
     const float unitsPerPixel = sampling * distance / std::max(cam.focal, 1.0f);
     shift -= cam.right * (dx * unitsPerPixel) - cam.up * (dy * unitsPerPixel);
 }
@@ -341,6 +342,39 @@ BodyLook View::makeLook(const ParticleWorld &world, const Scene::Made &made)
                 look.pieceShapes[s.body].push_back(numberOf(static_cast<size_t>(k), c, quiet, isSelected(s.body)));
         }
     }
+    // The static shapes: per triangle a shape number, its drawn element's
+    // colour (a shrine's parts each theirs; one colour one number), or
+    // STATIC_COLOUR where it has no drawing.
+    frozenShapes.clear();
+    if (frozen)
+        for (const Scene::Frozen &f : *frozen)
+        {
+            std::vector<std::pair<Rgba, int>> used;
+            frozenShapes.emplace_back();
+            for (size_t t = 0; t < f.triangles.size(); t++)
+            {
+                Rgba c = STATIC_COLOUR;
+                if (f.spec && !f.spec->file.empty())
+                    for (const SvgShape::Outline &o : f.spec->svg.outlines)
+                        if (t < f.elements.size() ? o.element == f.elements[t] : true)
+                        {
+                            c = outlineColour(o);
+                            break;
+                        }
+                int n = -1;
+                for (const auto &[u, k] : used)
+                    if (u.r == c.r && u.g == c.g && u.b == c.b)
+                        n = k;
+                if (n < 0)
+                {
+                    n = static_cast<int>(fillData.size() / 4);
+                    used.push_back({c, n});
+                    fillData.insert(fillData.end(), {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, 1.0f});
+                    lineData.insert(lineData.end(), {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, 1.0f});
+                }
+                frozenShapes.back().push_back(n);
+            }
+        }
     uploadPalette();
     if (!debug || selected.empty())
         return look;
@@ -416,9 +450,12 @@ void View::edgeTriangles(std::vector<Vertex> &out) const
 }
 
 // The grab's pull (drawn over the bodies): a line, and a dot at the point
-// pulled to (MapView's, a few pixels across).
+// pulled to (MapView's, a few pixels across); and the toolbox's ghost.
 void View::grabTriangles(std::vector<Vertex> &out) const
 {
+    for (const std::vector<glm::vec3> &loop : ghost)
+        for (size_t k = 0; k < loop.size(); k++)
+            ribbon(out, loop[k], loop[(k + 1) % loop.size()], GHOST_COLOUR, LINE_NORMAL);
     if (grabbing)
     {
         ribbon(out, grabFrom, grabTo, GRAB_COLOUR, LINE_NORMAL);
@@ -429,4 +466,29 @@ void View::grabTriangles(std::vector<Vertex> &out) const
             ribbon(out, grabTo - cam.right * half, grabTo + cam.right * half, GRAB_COLOUR, 2.0f * DOT_PIXELS);
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// frozenTriangles — see the header: each corner raised STATIC_LIFT (and a
+// hair more with distance) towards the eye, lit by the surface's smooth
+// normal there (as meshBodies lights the bodies).
+// ---------------------------------------------------------------------------
+void View::frozenTriangles(const ParticleSpace &space, std::vector<BodyVertex> &out) const
+{
+    if (!frozen)
+        return;
+    for (size_t k = 0; k < frozen->size() && k < frozenShapes.size(); k++)
+        for (size_t n = 0; n < (*frozen)[k].triangles.size() && n < frozenShapes[k].size(); n++)
+            for (const SpacePoint &q : (*frozen)[k].triangles[n])
+            {
+                const glm::vec3 p = space.position(q), toEye = cam.eye - p;
+                const float distance = glm::length(toEye);
+                const float light = SURFACE_AMBIENT + (1.0f - SURFACE_AMBIENT) *
+                                                          std::fabs(glm::dot(space.smoothNormal(q), toEye / distance));
+                const glm::vec3 raised = p + toEye * ((STATIC_LIFT + LIFT * distance) / distance);
+                const int shape = frozenShapes[k][n];
+                out.push_back({raised.x, raised.y, raised.z,
+                               {static_cast<uint8_t>(shape & 255), static_cast<uint8_t>(shape >> 8),
+                                static_cast<uint8_t>(std::clamp(light, 0.0f, 1.0f) * 255.0f + 0.5f), 128}});
+            }
 }

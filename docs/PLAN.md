@@ -440,6 +440,74 @@ stair-stepped its arms). Found: Mobius's "fitted" structure on the
 starfish gains speed at rest (2 to 24 units/s in 6 s; "triangle" and
 "irregular" stay still): its plan.
 
+## UI: levels, new maps, the toolbox (2026-12-08)
+
+Asked by the user: a proper level selector, a toolbox as Saddle's, more
+topologies; the Scene window dropped (too sparse); all of it on a phone.
+
+- **Surfaces** (`tools/gen_surfaces.py`): a plane, a sphere (an icosphere
+  cut five times), a torus and a double torus (a slab with two holes,
+  Catmull–Clark smoothed four times), about 1 across, Mobius scaling a
+  new map to 800 (sides 8–24 units; the double torus's corners down to
+  2). Each checked: every edge in two triangles, wound alike, Euler 1, 2,
+  0, −2; a lattice and a square sent across each natively (no breaks of
+  their own, the double torus 2.15 ms a frame). No Möbius strip: Mobius's
+  mesh (geometry-central's ManifoldSurfaceMesh) takes only two-sided
+  surfaces. A round surface framed from further (ORBIT_ROOM_ROUND).
+- **New maps**: `new:SURFACE` (Mobius's `Scene::loadNew`), the camera
+  framed afresh on another surface. Found: on a mesh without UVs Mobius's
+  `Surface::direction` read past its arrays and every body was laid out
+  along a zero frame (a lattice at one point, a shape not at all); its
+  `frame` now lays the world's +x onto the triangle there.
+- **Levels** (status bar, L): cards (a picture, the name, a line) for the
+  scenes and for a new map on each surface; open at first unless the
+  address names a scene. Pictures by `tools/previews.sh` (`make previews`,
+  640 × 400, committed).
+- **Toolbox** (status bar, T): shapes (square, circle, triangle: rigid, a
+  shape body; dynamic, a lattice of the stiffness and strength chosen;
+  static, walls) and models (the drawings, each made as set: crate, plank,
+  blob, ball, starfish, creature; a ruin and a shrine static). A tile
+  dragged onto the surface puts one there; one picked follows the pointer
+  (its outline), a tap puts one there, a press and drag from its middle
+  sizes and turns it (`demo_stretch`: twice the drag across, turned as the
+  drag lies in the surface's frame). Static ones are frozen into walls
+  (Mobius's `Scene::freeze`) and drawn as the laid objects are.
+- **The Scene window gone**: R restarts, Space pauses, G the mesh, Delete
+  (and the status bar's Delete, shown while something is selected: a
+  phone's way) deletes.
+- **Phones**: the toolbox a sheet along the bottom (tiles six across, the
+  choices spaced for a finger), the levels' cards two across.
+- Checked (headless Chromium, mouse at 1280 × 800 and touch at 390 ×
+  844): a tile dragged on, a circle stretched to 102 (touch: 104) units, a
+  dynamic triangle tapped on (29 particles), a starfish dragged on (109),
+  a body selected and deleted by the status bar's Delete; every model and
+  static ruin put on a plane (pictures, debug); tools/input-check on break
+  (mouse) and creatures (touch), no errors.
+
+## Three levels on three surfaces; the shrine at its size (2026-12-08)
+
+- **Levels:** drift (the wormhole, the default; now with still triangles
+  and blocks round the sheets' paths, frozen shapes laid as objects, and
+  the creature drifting into the throat), globe (a sphere: three soft
+  lattices and three rigid shapes set off side by side at 30° north at 40
+  units/s, meeting at the pole at ~10 s; the creature crossing; three
+  still shapes in the south) and ring (a torus: a soft and a brittle
+  lattice round its outer equator into each other, a brittle crate and a
+  square round the tube through the hole, the creature over the top,
+  still triangles on top). The other wormhole scenes (break, hump,
+  wormhole, ruins, shapes, creatures) taken out; the surface is
+  wormhole.obj (tools/gen_wormhole.py); no double torus. Checked natively
+  (globe: worst strain 4%, 8 joins broken where they meet; ring: the
+  brittle lattice shattering, 153 joins) and in pictures; tools/input-check
+  on drift, no errors.
+- **The shrine too small:** a static model was frozen from its shape
+  body's collision outline (set in by its radius; loops inside others
+  left out), so the shrine's parts came out shrunk or missing. Mobius's
+  `Scene::freeze` now freezes a shape by its drawing's pieces (as drawn,
+  its walls along each piece), each triangle with its element
+  (`Frozen::elements`), so the demo colours each part as drawn.
+- **Möbius strip:** not yet; see the plan's next steps.
+
 ## B3. On phones and laptops — planned
 
 The demo is to run on a laptop and on a phone. Checked so far: headless
@@ -459,13 +527,10 @@ it (Chromium, Firefox, Safari, Android's Chrome, every iOS browser).
 
 ## Next
 
-The demo's own work; Mobius's is in its docs/PLAN.md (its section 12,
-shapes as rigid bodies, the demo shows as it lands, in its `shapes` scene).
+The demo's own work; Mobius's is in its docs/PLAN.md.
 
-- **B2c. A Shapes window:** drop shapes (picker, material, size), copy and
-  paste; with Mobius's 12, shapes among them.
-- **Broken bodies drawn solid** stay as they are (pieces touching share an
-  outline).
+- **A Möbius strip** (asked by the user): a surface and a level on it.
+  Needs Mobius to take a one-sided mesh (its plan: "A one-sided surface").
 - **A body dragged across the throat from far is pulled into it:** the
   grab's target is laid through a far chart; aim it along the surface.
 - **A grab's pull past the surface's open edge:** near the edge the target
