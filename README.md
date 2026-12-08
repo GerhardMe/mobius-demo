@@ -49,7 +49,7 @@ Scene window's mesh) shows the physics instead: each particle and join,
 each shape's outline as it meets things. Selected, a body is outlined in
 white. The `creatures` scene has jointed bodies (a rigid shape and soft
 limbs from one drawing: Displaced's creature, its head and two eyes one
-shape, the eyes black and never outlined; starfish), selected, grabbed
+shape, the eyes black and never outlined) and soft starfish, selected, grabbed
 and deleted whole (grabbed whole, with shift, by its rigid shape), their
 limbs left to the physics (held to their drawn shape by their joints'
 springs).

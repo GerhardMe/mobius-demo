@@ -5,12 +5,12 @@
   "duration": 8,
   "moments": [0, 2, 4, 6, 8],
   "bodies": [
-    { "name": "creature", "file": "creature.svg", "scale": 3, "spacing": 6, "particleRadius": 2.1,
+    { "name": "creature", "file": "creature.svg", "scale": 0.6, "spacing": 1.2, "particleRadius": 0.42, "particleMass": 0.04,
       "place": [230, 250], "rotation": 0.4, "speed": 20, "material": "rigid" },
-    { "name": "starfish", "file": "starfish.svg", "scale": 1.5, "spacing": 5, "particleRadius": 2,
-      "place": [420, 230], "rotation": 0.0, "material": "rigid" },
-    { "name": "small starfish", "file": "starfish.svg", "scale": 1.0, "spacing": 4, "particleRadius": 1.6,
-      "place": [330, 560], "rotation": 0.6, "speed": 15, "material": "rigid" },
+    { "name": "starfish", "file": "starfish.svg", "scale": 0.3, "spacing": 0.7, "particleRadius": 0.45, "particleMass": 0.03,
+      "structure": "irregular", "place": [420, 230], "rotation": 0.0, "material": "soft", "strength": "unbreakable" },
+    { "name": "small starfish", "file": "starfish.svg", "scale": 0.2, "spacing": 0.5, "particleRadius": 0.32, "particleMass": 0.016,
+      "structure": "irregular", "place": [330, 560], "rotation": 0.6, "speed": 15, "material": "soft", "strength": "unbreakable" },
     { "name": "crate", "file": "crate.svg", "spacing": 4, "structure": "shape",
       "place": [560, 180], "rotation": 0.3, "material": "rigid" }
   ]

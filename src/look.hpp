@@ -42,7 +42,8 @@ inline constexpr Rgba SELECTED_COLOUR = {255, 255, 255, 255};
 inline constexpr Rgba GRAB_COLOUR = {245, 245, 250, 255};
 inline constexpr float GRAB_PIXELS = 12.0f;
 // The colours of the textures drawings name (data-texture, a game's
-// skins: Displaced's player_skin and player_eye, their base colours), and
+// skins: Displaced's player_skin, a brighter green than its own base colour,
+// which drawn at FILL_SHADE was all but black, and player_eye), and
 // whether what is drawn in one is never outlined, nor outlines what it
 // meets (Displaced's map: the eyes black, the skin's outline stopping at
 // them).
@@ -53,7 +54,7 @@ struct Texture
     bool quiet;
 };
 inline constexpr Texture TEXTURE_COLOURS[] = {
-    {"player_skin.json", {58, 104, 50, 255}, false},
+    {"player_skin.json", {120, 205, 100, 255}, false},
     {"player_eye.json", {18, 16, 22, 255}, true},
 };
 inline constexpr Rgba BLOOD = {150, 6, 10, 255};
