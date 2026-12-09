@@ -70,7 +70,12 @@ pole), **ring** (a torus: bodies round its outside and through its hole),
 side, mirrored) and **diamond** (a plane: a diamond, one of Mobius's
 solids, bobs slowly through it, turning; its cut, a square that grows
 and shrinks, shoves the bodies round it). A solid is drawn as its faces,
-lit as the surface is, hidden under the surface where it goes through.
+lit as the surface is, hidden under the surface where it goes through; G
+(the mesh) also shows its slice, where it cuts the surface, through it.
+
+The world runs in real time (as many steps of 1/60 s as the time gone by
+asks for, at most half of each frame); where its steps take longer than
+that the status bar says how fast it runs (drift: about a third).
 
 The page must be served cross-origin isolated (the threads share memory):
 `tools/serve.mjs` sends the two headers.

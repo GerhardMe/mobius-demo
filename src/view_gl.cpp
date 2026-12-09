@@ -125,7 +125,8 @@ out vec4 fragColor;
 void main() { fragColor = vColour; })";
 
 // The resolve pass (GlMap's RESOLVE_FS, MapView::paintLaid): nothing drawn
-// left alone (the background), the plain surface as it is, a shape's
+// the background (written here: a clear of the picture first was a pass of
+// its own over every sample), the plain surface as it is, a shape's
 // sample its fill (the palette's first row), or its outline (its second)
 // where a sample within the band shows no shape, or within half of it
 // another that is not quiet (fill alpha 0: an eye); a quiet one never
@@ -136,6 +137,7 @@ precision highp int;
 uniform highp sampler2D uScene, uPalette;
 uniform float uFillShade, uOutlineShade;
 uniform int uBand;
+uniform vec3 uBackground;
 out vec4 fragColor;
 int shapeOf(vec4 t) { return t.a > 0.25 && t.a < 0.75 ? int(t.r * 255.0 + 0.5) + 256 * int(t.g * 255.0 + 0.5) : 0; }
 void main()
@@ -143,7 +145,10 @@ void main()
     ivec2 p = ivec2(gl_FragCoord.xy), size = textureSize(uScene, 0);
     vec4 t = texelFetch(uScene, p, 0);
     if (t.a < 0.25)
-        discard;
+    {
+        fragColor = vec4(uBackground, 1.0);
+        return;
+    }
     if (t.a > 0.75)
     {
         fragColor = vec4(t.rgb, 1.0);
@@ -433,8 +438,6 @@ void View::draw(int w, int h, const ParticleWorld &world, const ParticleSpace &s
     // 2. Resolved over the background, then over it (on the surface's
     // depths) in debug the mesh's edges, the level's edge, the bodies.
     glBindFramebuffer(GL_FRAMEBUFFER, glFbo);
-    glClearColor(BACKGROUND.r / 255.0f, BACKGROUND.g / 255.0f, BACKGROUND.b / 255.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
     glDisable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
     glUseProgram(glResolve);
@@ -443,6 +446,8 @@ void View::draw(int w, int h, const ParticleWorld &world, const ParticleSpace &s
     glUniform1f(glGetUniformLocation(glResolve, "uFillShade"), FILL_SHADE);
     glUniform1f(glGetUniformLocation(glResolve, "uOutlineShade"), OUTLINE_SHADE);
     glUniform1i(glGetUniformLocation(glResolve, "uBand"), static_cast<int>(LINE_NORMAL) * sampling);
+    glUniform3f(glGetUniformLocation(glResolve, "uBackground"), BACKGROUND.r / 255.0f, BACKGROUND.g / 255.0f,
+                BACKGROUND.b / 255.0f);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, glScene);
     glActiveTexture(GL_TEXTURE1);
@@ -477,9 +482,14 @@ void View::draw(int w, int h, const ParticleWorld &world, const ParticleSpace &s
     // The solids, over all that (on the surface's and the bodies' depths:
     // what lies under the surface hidden, so it is seen cutting through
     // it), their faces away from the eye left out (each is convex: no
-    // depth needed among its own faces).
+    // depth needed among its own faces); in debug their slices after them,
+    // on the surface's depth alone (the solids write none), so seen
+    // through them.
     std::vector<Vertex> solids;
     solidTriangles(world, solids);
+    const size_t solidFaces = solids.size();
+    if (debug)
+        sliceTriangles(world, space, solids);
     if (!solids.empty())
     {
         std::vector<BodyVertex> faces;
@@ -493,8 +503,11 @@ void View::draw(int w, int h, const ParticleWorld &world, const ParticleSpace &s
         glBindBuffer(GL_ARRAY_BUFFER, glFlatVbo);
         glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(faces.size() * sizeof(BodyVertex)), faces.data(),
                      GL_STREAM_DRAW);
-        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(faces.size()));
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(solidFaces));
         glDisable(GL_CULL_FACE);
+        if (faces.size() > solidFaces)
+            glDrawArrays(GL_TRIANGLES, static_cast<GLint>(solidFaces),
+                         static_cast<GLsizei>(faces.size() - solidFaces));
     }
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);

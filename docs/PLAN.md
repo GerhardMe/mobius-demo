@@ -541,6 +541,33 @@ lattice in pieces) and in headless Chromium (pictures at 1, 3, 4.5 and
 7 s, and the level's preview at 2 s: tools/previews.sh). Built against
 ../mobius until the submodule takes the Mobius commit.
 
+## Opaque solids, their slices; real time; a pass fewer (2026-12-09)
+
+Asked by the user: the diamond pushed "soft"; a large window lagged.
+
+- **Measured, not soft:** over 30 s of `diamond` no particle or shape
+  corner ended a frame inside the cut. What looked soft was the drawing:
+  see-through, and above the plane the diamond is wider than its cut, so
+  its faces hang over what the cut pushed aside. Now opaque; in debug
+  each solid's slice (where it cuts the surface: what the bodies meet)
+  is drawn in SLICE_COLOUR, seen through it (`View::sliceTriangles`).
+- **The lag:** a step a frame, so a frame slower than 1/60 s ran the
+  world slow (and a 120 Hz screen twice as fast). Now the steps real
+  time asks for, at most half the frame's time and 6 a frame, the rest
+  let go; the status bar says the world's speed when under 95%. Picture
+  runs (`?shot=`) still a step a frame.
+- **The drawing, 2560 × 1440 at 2 × 2 (14.7 million samples; the Intel
+  UHD 620, headless):** 21 fps; without the resolve pass 29; without it
+  and the surface 44: each pass over every sample ~11–13 ms (memory, not
+  shading: the plane has no laid objects). The picture's clear before
+  the resolve was a pass of its own; the resolve now writes the
+  background: 27–30 fps, the diamond level at full speed. Supersampling
+  kept (the user's).
+- **Drift is the physics':** its step 35 ms (native: 35 ms a frame), so
+  it runs at ~35% speed in a small window, ~23% in a large one (the GPU
+  busy, the CPU it shares its power with slower: 59 ms). Mobius's
+  (its docs/PLAN.md, Speed).
+
 ## B3. On phones and laptops — planned
 
 The demo is to run on a laptop and on a phone. Checked so far: headless
@@ -570,6 +597,11 @@ The demo's own work; Mobius's is in its docs/PLAN.md.
   edge, the spring pulling towards it; the body still stopped at the
   edge, the pull's line drawn to where the pointer is. (The grab is
   Mobius's; what it needs from it, asked there.)
+- **A pass fewer still:** the resolve (each sample's fill or outline)
+  folded into the present (which reads every sample anyway), so the
+  supersampled picture is neither written nor read again (~10 ms at
+  1440p on the UHD 620); the debug lines and solids, drawn over the
+  resolved picture now, would need another way in.
 - **B3** above.
 - Outside the repo: the Firefox setting in ~/GNOMS (home.nix) is not
   committed.
