@@ -19,6 +19,7 @@ const SCENES = [
     ["globe", "a sphere: bodies set off side by side to the north meet at the pole"],
     ["ring", "a torus: bodies round its outside and through its hole"],
     ["strip", "a Möbius strip: bodies go round and come back on its other side, mirrored"],
+    ["diamond", "a plane: a diamond bobs slowly through it, its cut a turning square that grows and shrinks, shoving the bodies round it"],
 ];
 // The surfaces a new map can be made on (assets/surfaces; new:NAME), each a
 // line of what it is.

@@ -474,6 +474,28 @@ void View::draw(int w, int h, const ParticleWorld &world, const ParticleSpace &s
                      GL_STREAM_DRAW);
         glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(frame.size()));
     }
+    // The solids, over all that (on the surface's and the bodies' depths:
+    // what lies under the surface hidden, so it is seen cutting through
+    // it), their faces away from the eye left out (each is convex: no
+    // depth needed among its own faces).
+    std::vector<Vertex> solids;
+    solidTriangles(world, solids);
+    if (!solids.empty())
+    {
+        std::vector<BodyVertex> faces;
+        for (const Vertex &v : solids)
+            faces.push_back({v.x, v.y, v.z, v.colour});
+        glEnable(GL_CULL_FACE);
+        glCullFace(GL_BACK);
+        glUseProgram(glFlat);
+        glUniformMatrix4fv(glGetUniformLocation(glFlat, "uMvp"), 1, GL_FALSE, mvp);
+        glBindVertexArray(glFlatVao);
+        glBindBuffer(GL_ARRAY_BUFFER, glFlatVbo);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(faces.size() * sizeof(BodyVertex)), faces.data(),
+                     GL_STREAM_DRAW);
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(faces.size()));
+        glDisable(GL_CULL_FACE);
+    }
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, w, h);

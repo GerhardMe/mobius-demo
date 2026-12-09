@@ -119,6 +119,9 @@ private:
     void edgeTriangles(std::vector<Vertex> &out) const;
     // The grab's pull as triangles, for the camera now (none if not grabbing).
     void grabTriangles(std::vector<Vertex> &out) const;
+    // The world's solids as faces (wound counter-clockwise seen from
+    // outside), lit for the camera now.
+    void solidTriangles(const mobius::ParticleWorld &world, std::vector<Vertex> &out) const;
     // The static shapes' triangles as shape samples (their palette entries:
     // frozenShapes, makeLook's), lit as the surface under each corner,
     // appended to out (the mesh's solid part).

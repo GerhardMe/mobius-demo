@@ -66,6 +66,12 @@ inline constexpr Texture TEXTURE_COLOURS[] = {
     {"player_skin.json", {120, 205, 100, 255}, false},
     {"player_eye.json", {18, 16, 22, 255}, true},
 };
+// The solids (3D things through the surface): each face this colour, lit
+// by how squarely it faces the eye over SOLID_AMBIENT, a little see-through;
+// a round one drawn in SOLID_ROWS rings of twice as many corners.
+inline constexpr Rgba SOLID_COLOUR = {150, 225, 255, 215};
+inline constexpr float SOLID_AMBIENT = 0.35f;
+inline constexpr int SOLID_ROWS = 16;
 inline constexpr Rgba BLOOD = {150, 6, 10, 255};
 inline constexpr float CALM = 0.1f;
 
