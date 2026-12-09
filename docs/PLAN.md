@@ -525,6 +525,22 @@ edge, its colours changing sides at the seam; the creature and a lattice
 crossing the seam whole, strain 0.01%), tools/input-check on strip, no
 errors.
 
+## A diamond through a plane (2026-12-09)
+
+Asked by the user: a test diamond slowly bobbing through a plane. Mobius
+gained solids (3D things moving through the surface, the bodies meeting
+their cut: its docs/DESIGN.md, "Solids"); the level `diamond`
+(assets/scenes/diamond.json): a diamond 160 × 240 × 160 bobbing 100 up
+and down every 12 s and turning at 0.25 rad/s, two lattices, a brittle
+one and three shapes round it. Drawn (`View::solidTriangles`) as its
+faces lit by how squarely they face the eye, a little see-through,
+depth-tested against the surface (what lies under it hidden) with the
+faces away from the eye culled. Checked natively (its timeline: the
+bodies shoved out at ~39 units/s, the cut edge's speed; the brittle
+lattice in pieces) and in headless Chromium (pictures at 1, 3, 4.5 and
+7 s, and the level's preview at 2 s: tools/previews.sh). Built against
+../mobius until the submodule takes the Mobius commit.
+
 ## B3. On phones and laptops — planned
 
 The demo is to run on a laptop and on a phone. Checked so far: headless

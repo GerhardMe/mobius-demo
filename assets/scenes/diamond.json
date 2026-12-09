@@ -1,0 +1,24 @@
+{
+  "surface": "plane.obj",
+  "scale": 800,
+  "duration": 30,
+  "moments": [0, 10, 20, 30],
+  "solids": [
+    { "name": "diamond", "shape": "diamond", "size": [160, 240, 160], "at": [0, -60, 0],
+      "swing": [0, 100, 0], "period": 12, "spin": [0, 0.25, 0] }
+  ],
+  "bodies": [
+    { "name": "soft lattice", "shape": "lattice", "columns": 6, "rows": 6, "spacing": 4,
+      "at": [70, 0, 0], "towards": [1, 0, 0], "material": "soft", "strength": "tough" },
+    { "name": "rigid lattice", "shape": "lattice", "columns": 6, "rows": 6, "spacing": 4,
+      "at": [-70, 0, 0], "towards": [1, 0, 0], "material": "rigid" },
+    { "name": "square", "shape": "square", "size": 26, "structure": "shape",
+      "at": [0, 0, -72], "towards": [1, 0, 0] },
+    { "name": "circle", "shape": "circle", "size": 20, "structure": "shape",
+      "at": [0, 0, 68], "towards": [1, 0, 0] },
+    { "name": "triangle", "shape": "triangle", "size": 30, "structure": "shape",
+      "at": [50, 0, 50], "towards": [1, 0, 0] },
+    { "name": "brittle lattice", "shape": "lattice", "columns": 5, "rows": 5, "spacing": 4,
+      "at": [-50, 0, -50], "towards": [1, 0, 0], "material": "rigid", "strength": "brittle" }
+  ]
+}

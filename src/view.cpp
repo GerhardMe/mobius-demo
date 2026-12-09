@@ -470,6 +470,71 @@ void View::grabTriangles(std::vector<Vertex> &out) const
 }
 
 // ---------------------------------------------------------------------------
+// solidTriangles — see the header. A diamond as its eight faces, its six
+// tips exact; anything else (a rounded box, a sphere, a capsule) as a
+// sphere of rings round its middle, each corner moved out along its way
+// to where the solid's distance is 0 (halved towards it: a solid is
+// convex, so a ray from its middle leaves it once). Each face lit by how
+// squarely it faces the eye, as the surface is.
+// ---------------------------------------------------------------------------
+void View::solidTriangles(const ParticleWorld &world, std::vector<Vertex> &out) const
+{
+    auto face = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c) {
+        const glm::vec3 n = normalizedOrZero(glm::cross(b - a, c - a));
+        const glm::vec3 toEye = normalizedOrZero(cam.eye - (a + b + c) / 3.0f);
+        const float light = SOLID_AMBIENT + (1.0f - SOLID_AMBIENT) * std::max(0.0f, glm::dot(n, toEye));
+        const Rgba colour = {static_cast<uint8_t>(SOLID_COLOUR.r * light), static_cast<uint8_t>(SOLID_COLOUR.g * light),
+                             static_cast<uint8_t>(SOLID_COLOUR.b * light), SOLID_COLOUR.a};
+        for (const glm::vec3 &p : {a, b, c})
+            out.push_back({p.x, p.y, p.z, colour});
+    };
+    for (const ParticleWorld::Solid &s : world.solids)
+    {
+        const glm::vec3 middle = s.where();
+        if (s.form == ParticleWorld::Solid::Form::Diamond)
+        {
+            const glm::vec3 half = s.half + glm::vec3(s.radius);
+            for (int k = 0; k < 8; k++)
+            {
+                const glm::vec3 sign(k & 1 ? -1.0f : 1.0f, k & 2 ? -1.0f : 1.0f, k & 4 ? -1.0f : 1.0f);
+                const glm::vec3 x = middle + s.turn * glm::vec3(sign.x * half.x, 0.0f, 0.0f);
+                const glm::vec3 y = middle + s.turn * glm::vec3(0.0f, sign.y * half.y, 0.0f);
+                const glm::vec3 z = middle + s.turn * glm::vec3(0.0f, 0.0f, sign.z * half.z);
+                if (sign.x * sign.y * sign.z > 0.0f)
+                    face(x, y, z);
+                else
+                    face(x, z, y);
+            }
+            continue;
+        }
+        const float far = s.extent();
+        auto corner = [&](int row, int column) {
+            const float lat = static_cast<float>(M_PI) * static_cast<float>(row) / SOLID_ROWS;
+            const float lon = static_cast<float>(M_PI) * static_cast<float>(column) / SOLID_ROWS;
+            const glm::vec3 way(std::sin(lat) * std::cos(lon), std::cos(lat), std::sin(lat) * std::sin(lon));
+            float in = 0.0f, outside = far;
+            glm::vec3 grows;
+            for (int step = 0; step < 20; step++)
+            {
+                const float mid = 0.5f * (in + outside);
+                (s.distance(middle + way * mid, grows) < 0.0f ? in : outside) = mid;
+            }
+            return middle + way * outside;
+        };
+        for (int row = 0; row < SOLID_ROWS; row++)
+            for (int column = 0; column < 2 * SOLID_ROWS; column++)
+            {
+                const glm::vec3 a = corner(row, column), b = corner(row + 1, column);
+                const glm::vec3 c = corner(row + 1, column + 1), d = corner(row, column + 1);
+                if (row > 0)
+                    face(a, d, c);
+                if (row + 1 < SOLID_ROWS)
+                    face(a, c, b);
+            }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // frozenTriangles — see the header: each corner raised STATIC_LIFT (and a
 // hair more with distance) towards the eye, each static STATIC_STEP more
 // than the one put before it (two overlapping in different colours fought

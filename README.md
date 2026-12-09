@@ -62,12 +62,15 @@ white. The creature (Displaced's, a rigid head and two eyes one shape,
 soft limbs) is selected, grabbed and deleted whole (grabbed whole, with
 shift, by its head), its limbs left to the physics.
 
-Four levels: **drift** (the default, on the wormhole: sheets drifting
+Five levels: **drift** (the default, on the wormhole: sheets drifting
 into each other round still blocks, the creature into the throat),
 **globe** (a sphere: bodies set off side by side to the north meet at the
-pole), **ring** (a torus: bodies round its outside and through its hole)
-and **strip** (a Möbius strip: bodies go round and come back on its other
-side, mirrored).
+pole), **ring** (a torus: bodies round its outside and through its hole),
+**strip** (a Möbius strip: bodies go round and come back on its other
+side, mirrored) and **diamond** (a plane: a diamond, one of Mobius's
+solids, bobs slowly through it, turning; its cut, a square that grows
+and shrinks, shoves the bodies round it). A solid is drawn as its faces,
+lit as the surface is, hidden under the surface where it goes through.
 
 The page must be served cross-origin isolated (the threads share memory):
 `tools/serve.mjs` sends the two headers.
