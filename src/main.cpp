@@ -68,9 +68,13 @@ struct Demo
     // Where on a shape the pointer last found it (demo_body_at: its offset
     // in the shape's frame), and where on the one held (grabOffset).
     Vec2 pickedOffset = {0.0f, 0.0f}, grabOffset = {0.0f, 0.0f};
-    // What the page shows: frames and their time since it last said.
-    int frames = 0;
+    // What the page shows: frames, steps and their time since it last
+    // said.
+    int frames = 0, steps = 0;
     double since = 0.0, stepMs = 0.0; // (since: the page's clock, performance.now)
+    // Real time: the page's clock at the last frame, and the time the
+    // world is behind it (stepped off in steps of STEP: see frame).
+    double last = 0.0, owed = 0.0;
     // A picture asked for (?shot=SECONDS[&turn=&tilt=&debug=1]): the
     // canvas sent to /result after that much simulated time (frames of
     // 1/60 s, however fast they come), then nothing more.
@@ -79,6 +83,11 @@ struct Demo
     bool shotTaken = false;
 };
 Demo demo;
+// A step of the world (s); the longest a frame is taken as (a tab come
+// back from the background does not run the world on for its absence);
+// the share of a frame the steps may take, and the most steps in one.
+constexpr double STEP = 1.0 / 60.0, LONGEST_FRAME = 0.25, STEP_SHARE = 0.5;
+constexpr int MOST_STEPS = 6;
 
 void say(const std::string &line)
 {
@@ -133,8 +142,10 @@ void fitCanvas()
 
 void stepLoading();
 
-// A frame: a step (unless paused), then the picture; once a second what
-// it took told to the page (its status bar).
+// A frame: the steps real time asks for (unless paused), then the picture;
+// once a second what it took told to the page (its status bar). Was a step
+// a frame: a frame slower than 1/60 s (a large window's drawing) ran the
+// world slow, and a 120 Hz screen ran it twice as fast.
 bool frame(double now, void *)
 {
     if (demo.shotTaken)
@@ -154,10 +165,28 @@ bool frame(double now, void *)
         if (demo.paused)
             demo.grab.stepAlone(*demo.world, 1.0f / 60.0f);
     }
+    const double elapsed = demo.last > 0.0 ? std::min((now - demo.last) / 1000.0, LONGEST_FRAME) : STEP;
+    demo.last = now;
     if (!demo.paused)
     {
-        demo.world->step(1.0f / 60.0f);
-        demo.stepped++;
+        // A picture's run: a step a frame, however fast they come (the
+        // same picture each time). Else as many steps as real time has
+        // gone by, while they take at most STEP_SHARE of the frame (the
+        // drawing has the rest; what is not stepped then is let go: a
+        // scene whose step is slower than real time runs slow, not ever
+        // further behind).
+        demo.owed = demo.shotAt >= 0.0 ? STEP : demo.owed + elapsed;
+        int taken = 0;
+        while (demo.owed >= STEP * 0.999 &&
+               (taken == 0 || (emscripten_get_now() - started < STEP_SHARE * elapsed * 1000.0 && taken < MOST_STEPS)))
+        {
+            demo.world->step(static_cast<float>(STEP));
+            demo.owed -= STEP;
+            demo.stepped++;
+            taken++;
+        }
+        demo.steps += taken;
+        demo.owed = std::min(demo.owed, STEP);
     }
     demo.stepMs += emscripten_get_now() - started;
     // The grab's pull drawn from where the held particle was a step before.
@@ -181,9 +210,12 @@ bool frame(double now, void *)
     demo.frames++;
     if (now - demo.since > 1000.0)
     {
-        const double fps = demo.frames * 1000.0 / (now - demo.since), stepMs = demo.stepMs / std::max(1, demo.frames);
-        EM_ASM({ if (window.mobiusStatus) window.mobiusStatus($0, $1, $2); }, fps, stepMs, demo.paused ? 1 : 0);
+        const double fps = demo.frames * 1000.0 / (now - demo.since), stepMs = demo.stepMs / std::max(1, demo.steps);
+        const double speed = demo.steps * STEP * 1000.0 / (now - demo.since); // the world's seconds a real one
+        EM_ASM({ if (window.mobiusStatus) window.mobiusStatus($0, $1, $2, $3); }, fps, stepMs, demo.paused ? 1 : 0,
+               speed);
         demo.frames = 0;
+        demo.steps = 0;
         demo.stepMs = 0.0;
         demo.since = now;
     }
@@ -330,8 +362,9 @@ void stepLoading()
     demo.loadedOnce = true;
     int bodies = 0, particles = 0;
     count(bodies, particles);
-    demo.frames = 0;
+    demo.frames = demo.steps = 0;
     demo.stepMs = 0.0;
+    demo.last = demo.owed = 0.0; // (the loading's time not owed)
     demo.since = emscripten_performance_now();
     EM_ASM({ if (window.mobiusScene) window.mobiusScene(UTF8ToString($0), $1, $2, UTF8ToString($3)); }, name.c_str(),
            bodies, particles, demo.scene->surfaceFile.c_str());

@@ -535,6 +535,46 @@ void View::solidTriangles(const ParticleWorld &world, std::vector<Vertex> &out) 
 }
 
 // ---------------------------------------------------------------------------
+// sliceTriangles — see the header: each triangle within reach of a solid
+// (its corners' distances signed: the solid's, 0 on its face), the points
+// where the distance is 0 along its sides joined.
+// ---------------------------------------------------------------------------
+void View::sliceTriangles(const ParticleWorld &world, const ParticleSpace &space, std::vector<Vertex> &out) const
+{
+    const auto *surface = dynamic_cast<const SurfaceParticleSpace *>(&space);
+    if (!surface)
+        return;
+    for (const ParticleWorld::Solid &s : world.solids)
+    {
+        const glm::vec3 middle = s.where();
+        const float far = s.extent() + 2.0f * space.cellSize();
+        for (size_t t = 0; t < surface->mesh().size(); t++)
+        {
+            const MeshCell &c = surface->mesh()[t];
+            if (glm::length(c.origin - middle) > far)
+                continue;
+            glm::vec3 at[3], way;
+            float d[3];
+            for (int k = 0; k < 3; k++)
+            {
+                at[k] = space.position({static_cast<int>(t), c.corner[k]});
+                d[k] = s.distance(at[k], way);
+            }
+            glm::vec3 cuts[2];
+            int n = 0;
+            for (int k = 0; k < 3 && n < 2; k++)
+            {
+                const int j = (k + 1) % 3;
+                if ((d[k] < 0.0f) != (d[j] < 0.0f))
+                    cuts[n++] = at[k] + (at[j] - at[k]) * (d[k] / (d[k] - d[j]));
+            }
+            if (n == 2)
+                ribbon(out, cuts[0], cuts[1], SLICE_COLOUR, LINE_NORMAL);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // frozenTriangles — see the header: each corner raised STATIC_LIFT (and a
 // hair more with distance) towards the eye, each static STATIC_STEP more
 // than the one put before it (two overlapping in different colours fought

@@ -94,7 +94,10 @@ function statusText() {
         short.push(shown(state.scene));
     }
     if (state.fps) {
-        parts.push(`${Math.round(state.fps)} fps, step ${state.stepMs.toFixed(2)} ms`);
+        // (speed: the world's time against real time, said when it falls
+        // behind.)
+        const slow = !state.paused && state.speed < 0.95 ? `, ${Math.round(100 * state.speed)}% speed` : "";
+        parts.push(`${Math.round(state.fps)} fps${slow}, step ${state.stepMs.toFixed(2)} ms`);
         short.push(`${Math.round(state.fps)} fps`);
     }
     if (state.paused) parts.push("paused"), short.push("paused");
@@ -116,8 +119,8 @@ window.mobiusScene = (name, bodies, particles, surface) => {
     Object.assign(state, { scene: name, bodies, particles, surface, said: "" });
     showStatus();
 };
-window.mobiusStatus = (fps, stepMs, paused) => {
-    Object.assign(state, { fps, stepMs, paused: paused === 1 });
+window.mobiusStatus = (fps, stepMs, paused, speed) => {
+    Object.assign(state, { fps, stepMs, paused: paused === 1, speed });
     showStatus();
     console.log(statusText()[0]);
 };
