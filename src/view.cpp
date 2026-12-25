@@ -535,9 +535,40 @@ void View::solidTriangles(const ParticleWorld &world, std::vector<Vertex> &out) 
 }
 
 // ---------------------------------------------------------------------------
-// sliceTriangles — see the header: each triangle within reach of a solid
-// (its corners' distances signed: the solid's, 0 on its face), the points
-// where the distance is 0 along its sides joined.
+// flatFaces — a solid's faces as planes round its middle (their way out in
+// xyz, how far out in w), if they are flat and meet at sharp edges: a
+// diamond's eight, a box's six; none for a rounded one.
+// ---------------------------------------------------------------------------
+static std::vector<glm::vec4> flatFaces(const ParticleWorld::Solid &s)
+{
+    std::vector<glm::vec4> faces;
+    if (s.form == ParticleWorld::Solid::Form::Diamond)
+    {
+        const glm::vec3 k = 1.0f / glm::max(s.half, glm::vec3(1e-6f));
+        const float across = glm::length(k);
+        for (int f = 0; f < 8; f++)
+        {
+            const glm::vec3 sign(f & 1 ? -1.0f : 1.0f, f & 2 ? -1.0f : 1.0f, f & 4 ? -1.0f : 1.0f);
+            faces.push_back(glm::vec4(s.turn * (sign * k / across), 1.0f / across + s.radius));
+        }
+    }
+    else if (s.radius <= 0.0f)
+        for (int f = 0; f < 6; f++)
+        {
+            glm::vec3 way(0.0f);
+            way[f / 2] = f % 2 ? -1.0f : 1.0f;
+            faces.push_back(glm::vec4(s.turn * way, s.half[f / 2]));
+        }
+    return faces;
+}
+
+// ---------------------------------------------------------------------------
+// sliceTriangles — see the header: each triangle within reach of a solid.
+// One with flat faces: where each face's plane crosses the triangle, the
+// part of that line within all the other faces, so the slice's corners are
+// whole wherever in a triangle they fall (joining the crossings on the
+// triangle's sides cut them off). A rounded one: the points where its
+// distance is 0 along the triangle's sides joined.
 // ---------------------------------------------------------------------------
 void View::sliceTriangles(const ParticleWorld &world, const ParticleSpace &space, std::vector<Vertex> &out) const
 {
@@ -548,6 +579,7 @@ void View::sliceTriangles(const ParticleWorld &world, const ParticleSpace &space
     {
         const glm::vec3 middle = s.where();
         const float far = s.extent() + 2.0f * space.cellSize();
+        const std::vector<glm::vec4> faces = flatFaces(s);
         for (size_t t = 0; t < surface->mesh().size(); t++)
         {
             const MeshCell &c = surface->mesh()[t];
@@ -562,6 +594,38 @@ void View::sliceTriangles(const ParticleWorld &world, const ParticleSpace &space
             }
             glm::vec3 cuts[2];
             int n = 0;
+            for (size_t f = 0; f < faces.size(); f++)
+            {
+                auto past = [&](size_t g, const glm::vec3 &p) { return glm::dot(glm::vec3(faces[g]), p - middle) - faces[g].w; };
+                n = 0;
+                for (int k = 0; k < 3 && n < 2; k++)
+                {
+                    const int j = (k + 1) % 3;
+                    const float from = past(f, at[k]), to = past(f, at[j]);
+                    if ((from < 0.0f) != (to < 0.0f))
+                        cuts[n++] = at[k] + (at[j] - at[k]) * (from / (from - to));
+                }
+                if (n < 2)
+                    continue;
+                float first = 0.0f, last = 1.0f; // the shares of it within the others
+                for (size_t g = 0; g < faces.size() && first < last; g++)
+                {
+                    const float from = past(g, cuts[0]), to = past(g, cuts[1]);
+                    if (g == f || (from <= 0.0f && to <= 0.0f))
+                        continue;
+                    if (from > 0.0f && to > 0.0f)
+                        last = first;
+                    else if (from > 0.0f)
+                        first = std::max(first, from / (from - to));
+                    else
+                        last = std::min(last, from / (from - to));
+                }
+                if (first < last)
+                    ribbon(out, cuts[0] + (cuts[1] - cuts[0]) * first, cuts[0] + (cuts[1] - cuts[0]) * last, SLICE_COLOUR,
+                           LINE_NORMAL);
+            }
+            if (!faces.empty())
+                continue;
             for (int k = 0; k < 3 && n < 2; k++)
             {
                 const int j = (k + 1) % 3;
