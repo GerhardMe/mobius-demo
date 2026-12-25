@@ -123,8 +123,9 @@ private:
     // outside), lit for the camera now.
     void solidTriangles(const mobius::ParticleWorld &world, std::vector<Vertex> &out) const;
     // Where each solid cuts the surface (its slice, what the bodies meet)
-    // as LINE_NORMAL ribbons for the camera now: on each triangle the edge
-    // between where the solid's distance changes sign along its sides.
+    // as LINE_NORMAL ribbons for the camera now: on each triangle the part
+    // of each flat face's line in it (its corners whole); a rounded solid's,
+    // the edge between where its distance changes sign along the sides.
     void sliceTriangles(const mobius::ParticleWorld &world, const mobius::ParticleSpace &space,
                         std::vector<Vertex> &out) const;
     // The static shapes' triangles as shape samples (their palette entries:

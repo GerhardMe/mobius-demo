@@ -605,3 +605,12 @@ The demo's own work; Mobius's is in its docs/PLAN.md.
 - **B3** above.
 - Outside the repo: the Firefox setting in ~/GNOMS (home.nix) is not
   committed.
+
+## The slice's corners whole (2026-12-25)
+
+Asked by the user: in debug the diamond's slice had its corners cut off.
+The drawing's, not Mobius's (its distance to a diamond is exact at the
+surface): `View::sliceTriangles` joined the points where the distance was 0
+along each triangle's sides, so a corner inside a triangle was cut straight
+across. Now a solid with flat faces has each face's line drawn as far as
+the other faces let it. Pictures at 2 and 11 s, before and after.
