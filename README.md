@@ -82,15 +82,13 @@ The page must be served cross-origin isolated (the threads share memory):
 
 ## Deploying
 
-The live site is on the VPS that runs gerhard.page (its `server` repo:
-Caddy in front, autodeploy every 10 minutes): `scripts/server/redeploy.sh`
-pulls, builds with Nix (`nix build .#serve`: the site and its server, no
-dev tools) and restarts `mobiusDemo.service` (127.0.0.1:4323). A push to
-master is live within ten minutes. Keep `flake.lock`'s Mobius at the
-submodule's commit (`git -C mobius pull origin master && nix flake update mobius`;
-the Mobius repository is private, so Nix needs a GitHub token to fetch it:
-`--option access-tokens github.com=$(gh auth token)`, and the VPS one of
-its own).
+Push to `master` in Forgejo (`ssh://forgejo@forge:2222/gerhard/mobius-demo.git`), on the lab. It is live a minute or two
+later: Forgejo builds the image (`Dockerfile`: the site by Nix, and Caddy with the headers it needs, `deploy/Caddyfile`)
+and puts it in the lab's cluster (`.forgejo/workflows/deploy.yaml`, `deploy/`). The branch `live` is Forgejo's own note
+of the version that is out. GitHub gets a copy of `master` at every push, so don't push there: it is overwritten.
+
+Keep `flake.lock`'s Mobius at the submodule's commit (`git -C mobius pull origin master && nix flake update mobius`).
+The build fetches Mobius from GitHub, so push Mobius there first.
 
 ## Checks
 

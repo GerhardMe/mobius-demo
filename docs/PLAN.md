@@ -42,6 +42,8 @@ Checked: a picture of the whole page (tools/page-shot.mjs).
 
 ## Live — mobius.gerhard.page (2026-11-29)
 
+(Moved to the lab on 2026-12-28, see "Deploying" in the README. What follows is how it was on the VPS.)
+
 On the VPS as its other sites are: the site built by Nix (packages.site:
 make in the sandbox, Mobius from the flake's input; packages.serve: the
 static server with the two headers), `scripts/server/redeploy.sh` (pull,

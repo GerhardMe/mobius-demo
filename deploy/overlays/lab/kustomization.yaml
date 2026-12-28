@@ -1,0 +1,9 @@
+# The live site, on the lab. The version is only right on the branch "live": Forgejo sets it there when it has built a push to master.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: web
+    newName: forge:3000/gerhard/mobius-demo
+    newTag: set-by-forgejo
