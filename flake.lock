@@ -24,11 +24,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1798236195,
-        "narHash": "sha256-Np0hD8PVaQWz34l3aumwI+to7hxO+lSpqp+2Skav+k8=",
+        "lastModified": 1798397643,
+        "narHash": "sha256-TXb/mv9FiuU6mnVTKYLMqHEgvG/5hYe+wa/mtxJgFTo=",
         "owner": "GerhardMe",
         "repo": "mobius",
-        "rev": "11f4b59bfec1e1b1f2fd65f815df2dc8af6847fd",
+        "rev": "49527881613a3cb0af16a56c84697bd3d3520be2",
         "type": "github"
       },
       "original": {
