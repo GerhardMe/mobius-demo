@@ -25,10 +25,10 @@
       },
       "locked": {
         "lastModified": 1798397643,
-        "narHash": "sha256-TXb/mv9FiuU6mnVTKYLMqHEgvG/5hYe+wa/mtxJgFTo=",
+        "narHash": "sha256-WX76YE57cjiNN9nDcCok4rVR5bqWsh1RCvcmw90mgGU=",
         "owner": "GerhardMe",
         "repo": "mobius",
-        "rev": "49527881613a3cb0af16a56c84697bd3d3520be2",
+        "rev": "42185a6a8f352098e77f48af7cef30dc36d06bd6",
         "type": "github"
       },
       "original": {
